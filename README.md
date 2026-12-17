@@ -30,6 +30,7 @@
   <a href="#-datasets">Data</a> •
   <a href="#-baselines--models">Models</a> •
   <a href="#-evaluation">Evaluation</a> •
+  <a href="#-results">Results</a> •
   <a href="#-getting-started">Getting Started</a> •
   <a href="#-submission-image-evaluate-the-saved-model">Submission image</a> •
   <a href="#-run-with-docker">Docker</a> •
@@ -148,10 +149,10 @@ flowchart LR
 | ⬜ **ESD** | Acted English and Mandarin, 20 speakers, neutral / angry / happy / sad / surprise | subsampled per speaker and class | ![](https://img.shields.io/badge/Train%20%2F%20Dev%20(P3%20only)-9E9E9E?style=flat-square) |
 | ⬜ **RAVDESS** | Acted English, 24 actors | 1,440 speech clips, mapped to the 5 classes | ![](https://img.shields.io/badge/Train%20%2F%20Dev%20(P3%20only)-9E9E9E?style=flat-square) |
 | 🟥 **Egyptian YouTube** *(ours)* | Call-ins, podcasts, street interviews | ~500 clips of 1–6 s ≈ 0.6 h | ![](https://img.shields.io/badge/Test%20400%20%7C%20Dev%20100-D32F2F?style=flat-square) |
-| 🟨 **Volunteer recordings** *(ours)* | 24 adult Egyptian speakers, gender-balanced, phone + quiet room | ~8 min each ≈ 3 h raw | ![](https://img.shields.io/badge/Test%2012%20%7C%20Dev%206%20%7C%20Train%206%20spk-D32F2F?style=flat-square) |
+| 🟨 **Volunteer recordings** *(ours)* | Adult Egyptian speakers, gender-balanced, phone + quiet room | planned: 24 speakers, ~8 min each ≈ 3 h raw<br/>**collected so far: 248 clips, 19 speakers ≈ 11 min** | ![](https://img.shields.io/badge/Test%2012%20%7C%20Dev%206%20%7C%20Train%206%20spk-D32F2F?style=flat-square) |
 
 > [!WARNING]
-> The two Egyptian sets (YouTube and volunteers) are **planned and not collected yet**. Every result below comes from ANAD, BAVED, ESD and RAVDESS only.
+> **Where the Egyptian data stands.** The YouTube set is **not collected yet**. The volunteer set is **partly collected**: 248 clips (about 11 minutes) from 19 speakers, which the P3 runs use for training, dev and test. These clips are **labelled by emotion2vec+ (machine labels), not yet by the three annotators**, so every Egyptian number in [Results](#-results) must be read with that in mind.
 
 <details>
 <summary><b>🧾 Collection, consent & labelling (click to expand)</b></summary>
@@ -192,19 +193,26 @@ flowchart LR
 | ![](https://img.shields.io/badge/B3-FBC02D?style=flat-square) | emotion2vec features + linear classifier on ANAD + BAVED | Value of Arabic data alone |
 | ![](https://img.shields.io/badge/P1-1E88E5?style=flat-square) | XLS-R 300M fine-tuned, two-stage heads, telephone augmentation | **Proposed acoustic model** |
 | ![](https://img.shields.io/badge/P2-00C853?style=flat-square) | P1 + Whisper large-v3 → MARBERT sentiment text branch, late fusion | **Full proposed system** |
-| ![](https://img.shields.io/badge/P3-00897B?style=flat-square) | Arabic XLS-R-53 with weighted layer pooling, trained on ANAD + BAVED + ESD + RAVDESS, balanced sampling, 2-seed ensemble + text fusion | Stronger acoustic model without Egyptian data |
+| ![](https://img.shields.io/badge/P3-00897B?style=flat-square) | Arabic XLS-R-53 with weighted layer pooling, trained on ANAD + BAVED + ESD + RAVDESS + the Egyptian volunteer clips, balanced sampling (Egyptian 35% of each batch), 2-seed ensemble + text fusion | **Stronger acoustic model; the one shipped in the demo** |
+
+P3 is trained in `notebooks/Speech_Notebook_V1.ipynb`. `notebooks/better_metrics_without_custom_data.ipynb` is the same recipe **without** the Egyptian clips; it has not been run with leave-one-call-out yet, so it has no reported results.
 
 **Pretrained checkpoints** (Hugging Face IDs):
 
 | Part | Checkpoint | Used in |
 |:--|:--|:--|
 | Acoustic encoder | `facebook/wav2vec2-xls-r-300m` | P1, P2 (`egyptian_emotion_recognition.ipynb`) |
-| Acoustic encoder | `jonatasgrosman/wav2vec2-large-xlsr-53-arabic` | P3 (`better_metrics_without_custom_data.ipynb`) |
+| Acoustic encoder | `jonatasgrosman/wav2vec2-large-xlsr-53-arabic` | P3 (`Speech_Notebook_V1.ipynb`, `better_metrics_without_custom_data.ipynb`) |
 | Pretrained baseline | `iic/emotion2vec_plus_large` | B2, B3 |
 | Speech recognition | `openai/whisper-large-v3` in training, `openai/whisper-small` by default in the demo (`ASR_MODEL`) | P2, P3, demo with `USE_TEXT=1` |
 | Text sentiment | `Ammar-alhaj-ali/arabic-MARBERT-sentiment` (MARBERT fine-tuned for Arabic sentiment) in the notebooks; bundles trained before this change name `CAMeL-Lab/bert-base-arabic-camelbert-da-sentiment` in their `config.json`, and the backend uses whichever the bundle names | P2, P3 |
 
-The trained bundle (`config.json`, `model.pt`, `encoder_config/`) is what `backend/inference.py` loads. `models/emotion_bundle/` and `models/emotion_bundle_V2/` are stored with Git LFS: run `git lfs pull` after cloning, otherwise `model.pt` is only a small pointer file.
+The trained bundle (`config.json`, `model.pt`, `encoder_config/`) is what `backend/inference.py` loads. Two bundle folders are in the repository:
+
+| Folder | What it holds |
+|:--|:--|
+| `models/emotion_bundle/` | **The shipped P3 model** from the 17 December 2026 run: Arabic XLS-R-53, seed 0 (the better of the two seeds on dev), 6 epochs, ANAD by leave-one-call-out, text weight 0. `model.pt` (≈ 630 MB, half precision) is stored with **Git LFS**: run `git lfs pull` after cloning, otherwise it is only a small pointer file. Also `results.csv`, `training_history.csv`, `loco_history.csv` (the 8 ANAD folds) and `training_curves.png`. |
+| `models/emotion_bundle_V2/` | The **earlier P3 run** (11 December 2026, before leave-one-call-out and the test lock): `config.json`, `results.csv`, `training_history.csv` and `training_curves.png` only, **no weights**. Kept for comparison. |
 
 **How P1 and P2 are tuned.** P1 is tuned on ANAD and BAVED only: epochs come from leave-one-call-out on ANAD and BAVED dev arousal UAR, never from Egyptian data. The Egyptian dev set tunes exactly one parameter, the P2 fusion weight, chosen from 11 values between 0 and 1 by **leave-one-speaker-out** over the dev speakers: each fold picks the best weight on the other speakers and the final weight is the median pick, so no single speaker decides it. `USE_P2 = False` applies the scope rule (drop P2).
 
@@ -248,7 +256,7 @@ Results from the Kaggle runs of 17 December 2026, which follow the proposal's pr
 - P1 and P2 come from [`egyptian-emotion-p1-p2-proposal`](https://www.kaggle.com/code/alimohab/egyptian-emotion-p1-p2-proposal) (`notebooks/egyptian_emotion_recognition.ipynb`).
 - P3 comes from [`egyptian-emotion-p3-proposal`](https://www.kaggle.com/code/alimohab/egyptian-emotion-p3-proposal) (`notebooks/Speech_Notebook_V1.ipynb`).
 
-Both Kaggle notebooks are private for now, so the links work only for the account that ran them.
+Both Kaggle notebooks are private for now, so the links work only for the account that ran them. The P3 numbers are also saved in the repository, in `models/emotion_bundle/results.csv`. The P1/P2 run left no files in the repository: `egyptian_emotion_recognition.ipynb` is committed without outputs. The outputs saved in `Speech_Notebook_V1.ipynb` are from the **earlier** 11 December run (see [Earlier P3 run](#earlier-p3-run-11-december-2026)), not the run in the tables below.
 
 > [!WARNING]
 > **The Egyptian labels are machine labels.** The 248 Egyptian clips were labelled by emotion2vec+, which is also B2. B2 therefore scores 1.0 on the Egyptian test set, and the success test against B2 is reported but **does not count**. Both notebooks print this warning. The Egyptian test set holds 143 clips from 7 speakers, with only 1 angry clip.
@@ -276,11 +284,49 @@ Not valid either way, because B2 made the labels.
 
 P3 trains on ESD and RAVDESS too. On held-out ESD and RAVDESS speakers it reaches **0.787 five-class UAR (0.729 to 0.850)**, against 0.939 for B2.
 
+#### P3 in full (17 December 2026 run, `models/emotion_bundle/results.csv`)
+
+The demo ships the **single model** (seed 0). The ensemble averages seeds 0 and 1. "P3 + text" equals the ensemble because the text weight is 0. UAR with 95% intervals over speakers (calls for ANAD).
+
+| Test set and metric | P3 single (demo) | P3 ensemble / + text | B2 emotion2vec+ zero shot | B3 emotion2vec+ linear |
+|:--|:--:|:--:|:--:|:--:|
+| **Egyptian test**, 5-class UAR | 0.389 (0.312 to 0.614) | **0.398 (0.345 to 0.614)** | 1.000 ² | 0.963 (0.908 to 0.991) ² |
+| Egyptian test, macro-F1 | 0.405 | 0.415 | 1.000 ² | 0.959 ² |
+| Egyptian test, arousal UAR | 0.575 (0.428 to 0.647) | 0.588 (0.486 to 0.631) | 1.000 ² | 0.940 (0.908 to 0.986) ² |
+| Egyptian test, category UAR | 0.395 | 0.404 | 1.000 ² | 1.000 ² |
+| Egyptian test, angry recall (1 clip) | 0.000 | 0.000 | 1.000 ² | 1.000 ² |
+| Egyptian test, surprised recall | 0.286 | 0.286 | 1.000 ² | 1.000 ² |
+| Egyptian dev, 5-class UAR | 0.396 (0.333 to 0.526) | 0.411 (0.333 to 0.556) | 1.000 ² | 1.000 ² |
+| **BAVED test**, arousal UAR | 0.722 (0.479 to 0.813) | 0.708 (0.479 to 0.820) | 0.716 (0.417 to 0.835) | 0.706 (0.430 to 0.794) |
+| **ANAD** category UAR, leave-one-call-out | 0.101 (0.046 to 0.227) | 0.101 (0.046 to 0.227) | 0.320 (0.049 to 0.492) | 0.351 (0.024 to 0.507) |
+| **ESD + RAVDESS test**, 5-class UAR | 0.776 (0.699 to 0.838) | 0.787 (0.729 to 0.850) | 0.939 (0.849 to 0.992) | 0.939 (0.847 to 0.993) |
+| ESD + RAVDESS test, arousal UAR | 0.863 (0.762 to 0.934) | 0.864 (0.770 to 0.945) | 0.968 (0.924 to 0.996) | 0.969 (0.924 to 0.997) |
+| ESD + RAVDESS test, category UAR | 0.805 (0.713 to 0.895) | 0.826 (0.740 to 0.902) | 0.949 (0.862 to 0.996) | 0.945 (0.860 to 0.994) |
+| ESD + RAVDESS test, angry recall | 0.839 | 0.796 | 0.996 | 0.989 |
+| Open dev sets (no Egyptian clips), 5-class UAR | 0.704 (0.612 to 0.797) | 0.705 (0.606 to 0.808) | 0.990 (0.964 to 0.998) | 0.990 (0.968 to 0.997) |
+
+<sub>The ensemble row for ANAD is the single model: leave-one-call-out trains one seed per fold (`LOCO_SEED = 0`). The epoch count (6) was picked on the open dev sets and the 8 ANAD folds, never on Egyptian data.</sub>
+
+#### Earlier P3 run (11 December 2026)
+
+The first P3 run (`models/emotion_bundle_V2/`, and the outputs still saved in `Speech_Notebook_V1.ipynb`) came **before** the protocol fixes. ANAD was split by call (test calls v1, v4, v6), there was no locked Egyptian test split, so 39 clips were moved from dev to test, and the text branch used `CAMeL-Lab/bert-base-arabic-camelbert-da-sentiment`. Its numbers are **not comparable** with the tables above, because the test sets differ.
+
+| Test set and metric | P3 single | P3 ensemble / + text | B2 | B3 |
+|:--|:--:|:--:|:--:|:--:|
+| Egyptian test (39 clips), 5-class UAR | 0.279 (0.217 to 0.411) | 0.309 (0.234 to 0.473) | 1.000 ² | 0.943 (0.848 to 1.000) ² |
+| BAVED test, arousal UAR | 0.649 (0.532 to 0.755) | 0.659 (0.541 to 0.765) | 0.716 (0.636 to 0.797) | 0.706 (0.629 to 0.786) |
+| ANAD test calls, category UAR | 0.000 | 0.000 | 0.344 (0.318 to 0.368) | 0.311 (0.281 to 0.335) |
+| ESD + RAVDESS test, 5-class UAR | 0.765 (0.742 to 0.787) | 0.786 (0.765 to 0.807) | 0.939 (0.928 to 0.951) | 0.937 (0.924 to 0.949) |
+
+On the ANAD test calls that model labelled all 150 angry clips *surprised* and all 68 happy clips *surprised*. This is what led to scoring ANAD by leave-one-call-out.
+
 **What the numbers say**
 
 - **P3 is the best system on Egyptian speech.** It reaches 0.398 five-class UAR, twice P1/P2 (0.200, the same as always guessing the majority class) and above B3 (0.342).
 - **P1 is the best on BAVED arousal.** It scores 0.763 against 0.716 for B2, but the intervals overlap heavily, so the gain is not established.
+- **The 2-seed ensemble helps a little.** It moves Egyptian test UAR from 0.389 to 0.398 and ESD + RAVDESS from 0.776 to 0.787. On BAVED arousal the single model is slightly better (0.722 against 0.708). All of these differences are well inside the intervals.
 - **The text branch adds nothing.** Leave-one-speaker-out picked a fusion weight of 0 in both notebooks, so P2 equals P1 and "P3 + text" equals P3.
+- **B2 is still far ahead on acted English and Mandarin speech.** On ESD + RAVDESS it scores 0.939 against 0.787 for P3, so emotion2vec+ remains a strong baseline where its training data fits.
 - **ANAD category is not learned.** Every trained model scores below the majority baseline under leave-one-call-out (P1 0.095, P3 0.101), and only B2 (0.320) does better. ANAD has 8 calls and each call carries mostly one emotion, so the models learn the call rather than the emotion.
 - **Main errors on Egyptian speech.** P1 calls 31 of the 66 neutral test clips happy and 24 of the 29 low clips neutral.
 
@@ -288,7 +334,8 @@ P3 trains on ESD and RAVDESS too. On held-out ESD and RAVDESS speakers it reache
 
 - **No system beats B2 on the proposal's success test.** The test is not valid until people label the Egyptian test clips, because B2 made the current labels.
 - **The text branch has been tested.** It received a fusion weight of 0 on Egyptian dev data.
-- **Category numbers are weak.** ANAD category UAR is below chance for the trained models, and the Egyptian test set has only 1 angry clip, so angry recall cannot be measured yet.
+- **Category numbers are weak.** ANAD category UAR is below chance for the trained models. The Egyptian test set has only 1 angry clip, and P3 misses it (angry recall 0), so angry recall on Egyptian speech cannot be measured yet.
+- **The Egyptian data is small.** It is 248 clips (about 11 minutes) from 19 speakers, against the planned ~500 YouTube clips and 24 volunteers.
 
 ### 🗺 Remaining work
 
@@ -299,6 +346,9 @@ P3 trains on ESD and RAVDESS too. On held-out ESD and RAVDESS speakers it reache
 - [ ] Close the arousal and category gap to B2: try an emotion2vec+ backbone fine-tuned on our data.
 - [ ] Record more angry Egyptian speech: the test set has a single angry clip.
 - [x] Get the P3 bundle loading in the Docker demo.
+- [ ] Collect the Egyptian YouTube set and the rest of the volunteer recordings.
+- [ ] Run `better_metrics_without_custom_data.ipynb` with leave-one-call-out, to show what P3 gets without any Egyptian data.
+- [ ] Test microphone recording in the web app end to end (see `TODO.md`).
 - [ ] Move shared code out of the notebooks into `src/` and `configs/`.
 
 ---
@@ -334,7 +384,7 @@ docker run --rm <image> pytest -q                                               
 
 <br/>
 
-1. Unzip the bundle from the training notebook so that `models/emotion_bundle/model.pt` exists.
+1. Run `git lfs pull` (or unzip a bundle from a training notebook) so that `models/emotion_bundle/model.pt` is the real weights file and not a small LFS pointer.
 2. Collect the test clips into `test_data/`: at the end of the training notebook on Kaggle, paste `scripts/kaggle_export_test_set.py` into a new cell and run it. It exports the held-out test clips, the locked Egyptian test set included, with the B2 (emotion2vec+) prediction of every clip. Download `test_export.zip` and run
 
    ```bash
@@ -360,7 +410,17 @@ docker run --rm <image> pytest -q                                               
 
 ## 🚀 Getting Started
 
-Training runs in `notebooks/egyptian_emotion_recognition.ipynb` on Kaggle and ends by writing `emotion_bundle.zip`. `notebooks/better_metrics_without_custom_data.ipynb` is a stronger version that also trains on ESD and RAVDESS and uses an Arabic XLS-R backbone; it writes the same bundle. The steps below run the trained model locally on CPU. To skip the Python setup, use [Docker](#-run-with-docker) instead.
+Training runs on Kaggle, and each training notebook ends by writing `emotion_bundle.zip`:
+
+| Notebook | Trains | Notes |
+|:--|:--|:--|
+| `notebooks/egyptian_emotion_recognition.ipynb` | B0–B3, P1, P2 | XLS-R 300M; trains on ANAD, BAVED and the Egyptian train split |
+| `notebooks/egyptian_emotion_recognition_Hatem_version.ipynb` | B0–B3, P1 | The same notebook cut after P1 training (no P2, no test scoring, no export) |
+| `notebooks/Speech_Notebook_V1.ipynb` | P3, B2, B3 | Arabic XLS-R-53; ANAD, BAVED, ESD, RAVDESS and the Egyptian clips. **Produced the shipped bundle** (about 8.5 h on a T4 with leave-one-call-out) |
+| `notebooks/better_metrics_without_custom_data.ipynb` | P3, B2, B3 | P3 without the Egyptian clips; not run with leave-one-call-out yet |
+| `notebooks/prepare_egyptian_data.ipynb` | | Cuts the volunteer recordings into clips and builds the annotation sheet (a copy also sits at the repository root) |
+
+The steps below run the trained model locally on CPU. To skip the Python setup, use [Docker](#-run-with-docker) instead.
 
 ```bash
 # 1. Clone
@@ -372,7 +432,10 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 3. Unzip the model bundle so that models/emotion_bundle/config.json exists
+# 3. Get the model weights: the shipped P3 bundle is in the repository through Git LFS
+git lfs install
+git lfs pull                       # models/emotion_bundle/model.pt, about 630 MB
+#    or, for a bundle you trained yourself, unzip it so that models/emotion_bundle/config.json exists
 python -c "import zipfile; zipfile.ZipFile('emotion_bundle.zip').extractall('models/emotion_bundle')"
 
 # 4. Demo and API (http://127.0.0.1:8000, API docs at /docs).
@@ -408,7 +471,7 @@ Docker is the easiest way to try the demo. You don't need to set up Python or Fl
 #### ✅ Prerequisites
 
 - **Docker Desktop** (Windows / macOS) or **Docker Engine with the Compose plugin** (Linux). Check it is installed with `docker compose version`, and make sure Docker is running before you start.
-- **The model bundle** `emotion_bundle.zip`, which the training notebook writes at the end.
+- **The model weights:** either [Git LFS](https://git-lfs.com) to fetch the shipped `models/emotion_bundle/model.pt`, or an `emotion_bundle.zip` written by a training notebook.
 - **Memory:** Docker needs a few GB of RAM for the demo, and more if you turn on the transcript (see [Troubleshooting](#-troubleshooting) on Windows).
 
 #### ▶️ Quick start
@@ -421,6 +484,15 @@ cd Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian-Arab
 ```
 
 **2. Put the model bundle in `models/emotion_bundle/`**
+
+The shipped P3 bundle is already in the repository; only its weights come through Git LFS:
+
+```bash
+git lfs install
+git lfs pull
+```
+
+To use a bundle you trained yourself instead, unzip it over that folder:
 
 ```bash
 unzip emotion_bundle.zip -d models/emotion_bundle                        # macOS / Linux
@@ -593,13 +665,13 @@ If Docker still says read-only, open Docker Desktop's Troubleshoot menu (the bug
  ┣ 📂 backend/            # inference.py (EmotionModel), api.py (FastAPI, also serves the web app)
  ┣ 📂 frontend/           # Flutter web app: the demo (lib/, web/, test/)
  ┣ 📂 demo/               # app.py + style.css (older Gradio UI over the backend)
- ┣ 📂 notebooks/          # prepare_egyptian_data.ipynb, egyptian_emotion_recognition.ipynb, better_metrics_without_custom_data.ipynb
- ┣ 📂 evaluation/         # python -m evaluation (Docker default), metrics.py, protocol.py (paired bootstrap, LOSO weight, LOCO folds)
+ ┣ 📂 notebooks/          # prepare_egyptian_data, egyptian_emotion_recognition (P1/P2) + _Hatem_version, Speech_Notebook_V1 (P3), better_metrics_without_custom_data
+ ┣ 📂 evaluation/         # python -m evaluation (Docker default), metrics.py, protocol.py (paired bootstrap, LOSO weight, LOCO folds), text_plots.py (terminal charts)
  ┣ 📂 scripts/            # prepare_dataset.py (clips, labelling, test lock), build_test_data.py, kaggle_export_test_set.py
- ┣ 📂 models/             # emotion_bundle/, emotion_bundle_V2/ (Git LFS)
+ ┣ 📂 models/             # emotion_bundle/ (shipped P3, model.pt in Git LFS), emotion_bundle_V2/ (earlier run, results only)
  ┣ 📂 data/               # local data only (not committed)
  ┣ 📂 hf-cache/           # Hugging Face models downloaded by Docker (not committed)
- ┣ 📂 tests/              # pytest: protocol, evaluation, data preparation, inference
+ ┣ 📂 tests/              # pytest: protocol, evaluation, data preparation, inference, audio reading, angry-moment merging
  ┣ 📜 Dockerfile          # builds the web app, then the CPU image for evaluation, API and demo
  ┣ 📜 docker-compose.yml  # demo (web app + API), plus evaluate and Gradio profiles
  ┣ 📜 requirements.txt
