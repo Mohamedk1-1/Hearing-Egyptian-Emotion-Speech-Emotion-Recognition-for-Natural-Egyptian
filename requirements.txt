@@ -1,0 +1,19 @@
+# Pinned so the evaluation prints the same numbers on every machine.
+# The Dockerfile installs the CPU build of torch first; this line then keeps it at the same version.
+torch==2.15.0
+transformers==5.27.0
+huggingface_hub==2.7.0
+safetensors==0.8.0
+librosa==1.0.1
+soundfile==0.14.0
+numpy==2.5.5
+scipy==1.18.1
+numba==0.68.1
+pandas==3.1.2
+matplotlib==3.11.2
+gradio==6.33.0
+fastapi==0.167.0
+uvicorn==0.56.0
+python-multipart==0.0.34
+httpx==0.29.0
+pytest==9.2.0
