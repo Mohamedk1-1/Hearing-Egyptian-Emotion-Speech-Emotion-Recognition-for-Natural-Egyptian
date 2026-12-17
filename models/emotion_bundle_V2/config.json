@@ -1,0 +1,36 @@
+{
+  "sample_rate": 16000,
+  "max_sec": 4,
+  "arousal": [
+    "low",
+    "neutral",
+    "high"
+  ],
+  "category": [
+    "angry",
+    "happy",
+    "surprised"
+  ],
+  "five": [
+    "neutral",
+    "low",
+    "angry",
+    "happy",
+    "surprised"
+  ],
+  "has_category": true,
+  "text_weight": 0.0,
+  "e2v_model": "iic/emotion2vec_plus_large",
+  "e2v_weight": 0.0,
+  "asr_model": "openai/whisper-large-v3",
+  "text_model": "CAMeL-Lab/bert-base-arabic-camelbert-da-sentiment",
+  "trained_on_egyptian": true,
+  "seed": 0,
+  "masked_pooling": true,
+  "layer_weights": true,
+  "backbone": "jonatasgrosman/wav2vec2-large-xlsr-53-arabic",
+  "extra_data": [
+    "esd",
+    "ravdess"
+  ]
+}
