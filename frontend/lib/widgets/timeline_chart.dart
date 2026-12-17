@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../strings.dart';
 import '../theme.dart';
 
 /// One bar per second of audio: colour = winning emotion, height = its confidence.
@@ -103,7 +104,7 @@ class _TimelineChartState extends State<TimelineChart> with SingleTickerProvider
             color: Palette.surfaceHigh,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: Palette.border),
-            boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 6))],
+            boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 16, offset: Offset(0, 6))],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,7 +117,7 @@ class _TimelineChartState extends State<TimelineChart> with SingleTickerProvider
                   Icon(e.icon, color: e.color, size: 18),
                   const SizedBox(width: 6),
                   Text(
-                    e.name,
+                    context.emotionName(s.emotion),
                     style: TextStyle(color: e.color, fontWeight: FontWeight.w700),
                   ),
                   const Spacer(),
@@ -127,10 +128,10 @@ class _TimelineChartState extends State<TimelineChart> with SingleTickerProvider
               for (final p in top.skip(1).take(2))
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Text('${Emotion.of(p.key).name}  ${percent(p.value)}', style: const TextStyle(color: Palette.muted, fontSize: 12)),
+                  child: Text('${context.emotionName(p.key)}  ${percent(p.value)}', style: const TextStyle(color: Palette.muted, fontSize: 12)),
                 ),
               const SizedBox(height: 6),
-              const Text('Click to play from here', style: TextStyle(color: Palette.faint, fontSize: 11)),
+              Text(context.tr('Click to play from here', 'اضغط للتشغيل من هنا'), style: const TextStyle(color: Palette.faint, fontSize: 11)),
             ],
           ),
         ),
@@ -188,7 +189,7 @@ class _TimelinePainter extends CustomPainter {
         canvas.drawRRect(
           rect,
           Paint()
-            ..color = Colors.white
+            ..color = Palette.text
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5,
         );
@@ -233,10 +234,10 @@ class _TimelinePainter extends CustomPainter {
         Offset(px, 0),
         Offset(px, bandTop + _TimelineChartState.bandHeight),
         Paint()
-          ..color = Colors.white
+          ..color = Palette.text
           ..strokeWidth = 2,
       );
-      canvas.drawCircle(Offset(px, 0), 4, Paint()..color = Colors.white);
+      canvas.drawCircle(Offset(px, 0), 4, Paint()..color = Palette.text);
     }
   }
 
