@@ -1,0 +1,20 @@
+# models/*
+# !models/.gitkeep
+data/*
+!data/.gitkeep
+*.wav
+*.zip
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+.pytest_cache/
+recordings/
+consent/
+clips/
+egyptian.csv
+annotation_sheet.csv
+speaker_splits.csv
+.gradio/
+hf-cache/
+test_data/
+outputs/
