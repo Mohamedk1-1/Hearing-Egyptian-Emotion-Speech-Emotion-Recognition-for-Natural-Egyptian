@@ -3,7 +3,6 @@
 data/*
 !data/.gitkeep
 *.wav
-*.pt
 *.zip
 __pycache__/
 .ipynb_checkpoints/
