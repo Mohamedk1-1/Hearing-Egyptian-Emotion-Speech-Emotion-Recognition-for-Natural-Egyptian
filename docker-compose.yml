@@ -1,0 +1,40 @@
+# The model, the test data and the built web app are baked into the image, so nothing needs to be mounted.
+# docker compose up --build                   web app and API on http://localhost:8000 (API docs at /docs)
+# docker compose run --rm evaluate            metrics, training curves and error analysis (the image's default command)
+# docker compose --profile gradio up gradio   the older Gradio demo on http://localhost:7860
+services:
+  demo:
+    build: .
+    image: egyptian-emotion
+    pull_policy: build
+    command: uvicorn backend.api:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    environment:
+      USE_TEXT: ${USE_TEXT:-0}
+      ASR_MODEL: ${ASR_MODEL:-openai/whisper-small}
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+    volumes:
+      - ./hf-cache:/app/.cache/huggingface
+
+  evaluate:
+    image: egyptian-emotion
+    pull_policy: never
+    profiles: ["eval"]
+    volumes:
+      - ./outputs:/app/outputs
+
+  gradio:
+    image: egyptian-emotion
+    pull_policy: never
+    profiles: ["gradio"]
+    command: python demo/app.py
+    ports:
+      - "7860:7860"
+    environment:
+      USE_TEXT: ${USE_TEXT:-0}
+      ASR_MODEL: ${ASR_MODEL:-openai/whisper-small}
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+      SHARE: ${SHARE:-0}
+    volumes:
+      - ./hf-cache:/app/.cache/huggingface
