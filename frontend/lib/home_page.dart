@@ -517,7 +517,10 @@ class _HomePageState extends State<HomePage> {
                         decoration: BoxDecoration(color: Palette.danger, borderRadius: BorderRadius.circular(3)),
                       ),
                       const SizedBox(width: 8),
-                      Text(momentsTitle, style: const TextStyle(color: Palette.muted, fontSize: 12)),
+                      Text(
+                        context.tr('Band: emotional moments, red = $flagName', 'الشريط: اللحظات الانفعالية، الأحمر = $flagName'),
+                        style: const TextStyle(color: Palette.muted, fontSize: 12),
+                      ),
                     ],
                   ),
                   Text(
@@ -538,12 +541,12 @@ class _HomePageState extends State<HomePage> {
               child: ProbabilityBars(probabilities: r.probabilities),
             ),
             Panel(
-              title: momentsTitle,
-              trailing: found == 0
+              title: context.tr('Emotional moments', 'اللحظات الانفعالية'),
+              trailing: found + r.highlights.length == 0
                   ? null
                   : Text(
-                      context.tr('$found found', 'العدد: $found'),
-                      style: const TextStyle(color: Palette.danger, fontWeight: FontWeight.w700),
+                      context.tr('${found + r.highlights.length} found', 'العدد: ${found + r.highlights.length}'),
+                      style: TextStyle(color: found == 0 ? Palette.muted : Palette.danger, fontWeight: FontWeight.w700),
                     ),
               child: MomentsList(analysis: r, onPlay: _player.seek),
             ),

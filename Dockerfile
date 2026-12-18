@@ -3,8 +3,10 @@
 # metrics, training curves and error analysis, and write plots to /app/outputs.
 # The same image serves the demo: a Flutter web app on top of the FastAPI backend.
 #
-# Build (models/emotion_bundle/ and test_data/ must exist, see README):
+# Build the submission (models/emotion_bundle/ and test_data/ must exist, see README):
 #   docker build -t <dockerhub-user>/dsai456-2627-<team>:final .
+# Build the demo only, without test data (what docker compose does):
+#   docker build --build-arg REQUIRE_TEST_DATA=0 -t egyptian-emotion .
 
 # 1. Build the Flutter web app (frontend/) with a pinned Flutter SDK.
 FROM debian:bookworm-slim AS web
@@ -59,10 +61,17 @@ COPY tests tests
 COPY README.md TODO.md ./
 COPY --from=web /src/build/web frontend/build/web
 COPY models/emotion_bundle models/emotion_bundle
-COPY test_data test_data
 
-RUN test -f models/emotion_bundle/model.pt || { echo "models/emotion_bundle/model.pt is missing: unzip emotion_bundle.zip there before building"; exit 1; }; \
-    test -f test_data/test.csv || { echo "test_data/test.csv is missing: run scripts/build_test_data.py before building"; exit 1; }
+# A file under 1 MB is a Git LFS pointer, not the weights.
+RUN test -f models/emotion_bundle/model.pt && [ "$(stat -c %s models/emotion_bundle/model.pt)" -gt 1000000 ] \
+    || { echo "models/emotion_bundle/model.pt is missing or is only a Git LFS pointer: run git lfs pull (or unzip emotion_bundle.zip there) before building"; exit 1; }
+
+# test_data/ is not in the repository. The submission needs it (the default); the demo does not.
+ARG REQUIRE_TEST_DATA=1
+RUN --mount=type=bind,source=.,target=/context \
+    if [ -f /context/test_data/test.csv ]; then cp -r /context/test_data /app/test_data; \
+    elif [ "$REQUIRE_TEST_DATA" = "1" ]; then echo "test_data/test.csv is missing: run scripts/build_test_data.py before building"; exit 1; \
+    fi
 
 EXPOSE 8000 7860
 

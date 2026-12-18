@@ -7,7 +7,7 @@ import '../strings.dart';
 import '../theme.dart';
 
 /// One bar per second of audio: colour = winning emotion, height = its confidence.
-/// Flagged moments sit under the bars as a red band. Click to play from there.
+/// Emotional moments sit under the bars as a band, flagged ones in red. Click to play from there.
 class TimelineChart extends StatefulWidget {
   const TimelineChart({super.key, required this.analysis, required this.position, required this.onSeek});
 
@@ -196,12 +196,21 @@ class _TimelinePainter extends CustomPainter {
       }
     }
 
-    // Flagged moments.
+    // Emotional moments, the flagged ones painted last so they stay on top.
     final bandTop = h + _TimelineChartState.bandGap;
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTWH(0, bandTop, size.width, _TimelineChartState.bandHeight), const Radius.circular(3)),
       Paint()..color = Palette.surfaceHigh,
     );
+    for (final m in analysis.highlights) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(x(m.start), bandTop, math.max(x(m.start) + 3, x(m.end)), bandTop + _TimelineChartState.bandHeight),
+          const Radius.circular(3),
+        ),
+        Paint()..color = Emotion.of(m.emotion).color,
+      );
+    }
     for (final m in analysis.moments) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(

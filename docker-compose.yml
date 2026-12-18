@@ -1,10 +1,14 @@
-# The model, the test data and the built web app are baked into the image, so nothing needs to be mounted.
+# The model and the built web app are baked into the image, and test_data/ too when it exists, so nothing needs to be mounted.
+# The demo builds without test_data/; evaluate needs it.
 # docker compose up --build                   web app and API on http://localhost:8000 (API docs at /docs)
 # docker compose run --rm evaluate            metrics, training curves and error analysis (the image's default command)
 # docker compose --profile gradio up gradio   the older Gradio demo on http://localhost:7860
 services:
   demo:
-    build: .
+    build:
+      context: .
+      args:
+        REQUIRE_TEST_DATA: 0
     image: egyptian-emotion
     pull_policy: build
     command: uvicorn backend.api:app --host 0.0.0.0 --port 8000

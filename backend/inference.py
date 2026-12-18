@@ -210,8 +210,8 @@ class EmotionModel:
             }
             for s, row in zip(starts, p)
         ]
-        # The proposal's demo highlights angry segments. An arousal-only model has no angry class,
-        # so it flags high arousal instead.
+        # Angry windows are the alert. An arousal-only model has no angry class, so it flags
+        # high arousal instead. The other emotions are highlighted by merge_highlights.
         target = "angry" if "angry" in self.labels else "high"
         for r in rows:
             r["flag"] = r["emotion"] == target
@@ -232,6 +232,7 @@ class EmotionModel:
             "timeline": rows,
             "flag_label": "angry" if "angry" in self.labels else "high",
             "moments": merge_moments(rows),
+            "highlights": merge_highlights(rows),
         }
 
     def info(self):
@@ -261,6 +262,27 @@ def merge_moments(rows):
         else:
             moments.append({"start": r["start"], "end": r["end"], "peak": r["confidence"]})
     return moments
+
+
+# Below this confidence a window is too unsure to point the supervisor at. A fixed choice, not tuned.
+HIGHLIGHT_FROM = 0.5
+
+
+def merge_highlights(rows, threshold=HIGHLIGHT_FROM):
+    """The other emotional stretches (not neutral, not flagged): [{start, end, peak, emotion}]."""
+    found = []
+    for r in rows:
+        if r.get("flag") or r["emotion"] == "neutral" or r["confidence"] < threshold:
+            continue
+        last = found[-1] if found else None
+        if last and r["emotion"] == last["emotion"] and r["start"] <= last["end"]:
+            last["end"] = max(last["end"], r["end"])
+            last["peak"] = max(last["peak"], r["confidence"])
+            continue
+        if last:
+            last["end"] = min(last["end"], r["start"])  # neighbouring windows overlap; emotions should not
+        found.append({"start": r["start"], "end": r["end"], "peak": r["confidence"], "emotion": r["emotion"]})
+    return found
 
 
 def egyptian_test_score(bundle):

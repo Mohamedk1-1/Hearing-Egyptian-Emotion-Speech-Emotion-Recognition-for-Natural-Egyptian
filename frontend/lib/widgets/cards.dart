@@ -228,7 +228,7 @@ class ProbabilityBars extends StatelessWidget {
   }
 }
 
-/// The flagged (angry) moments with a play button each.
+/// The emotional moments with a play button each: the flagged (angry) ones first, then the others.
 class MomentsList extends StatelessWidget {
   const MomentsList({super.key, required this.analysis, required this.onPlay});
 
@@ -237,60 +237,71 @@ class MomentsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final e = Emotion.of(analysis.flagLabel);
     final name = context.emotionName(analysis.flagLabel);
-    if (analysis.moments.isEmpty) {
-      return Row(
-        children: [
-          const Icon(Icons.hearing_rounded, color: Palette.muted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              context.tr(
-                'No ${name.toLowerCase()} moment was flagged. The model can miss them, so this does not rule one out.',
-                'لم يتم رصد لحظة انفعال ($name). قد يفوّت النموذج بعضها، لذا لا يعني ذلك عدم وجودها.',
-              ),
-              style: const TextStyle(color: Palette.muted),
-            ),
-          ),
-        ],
-      );
-    }
     return Column(
       children: [
-        for (final m in analysis.moments)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Palette.danger.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Palette.danger.withValues(alpha: 0.35)),
-            ),
+        if (analysis.moments.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
             child: Row(
               children: [
-                Icon(e.icon, color: e.color, size: 20),
+                const Icon(Icons.hearing_rounded, color: Palette.muted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '${clock(m.start)} – ${clock(m.end)}',
-                    textDirection: TextDirection.ltr,
-                    textAlign: context.arabic ? TextAlign.right : TextAlign.left,
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
+                    context.tr(
+                      'No ${name.toLowerCase()} moment was flagged. The model can miss them, so this does not rule one out.',
+                      'لم يتم رصد لحظة انفعال ($name). قد يفوّت النموذج بعضها، لذا لا يعني ذلك عدم وجودها.',
+                    ),
+                    style: const TextStyle(color: Palette.muted),
                   ),
-                ),
-                Text(context.tr('peak ${percent(m.peak)}', 'الذروة ${percent(m.peak)}'), style: const TextStyle(color: Palette.muted, fontSize: 13)),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: context.tr('Play this moment', 'تشغيل هذه اللحظة'),
-                  onPressed: () => onPlay(m.start),
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  color: Palette.text,
                 ),
               ],
             ),
           ),
+        for (final m in analysis.moments) _row(context, analysis.flagLabel, m.start, m.end, m.peak),
+        for (final h in analysis.highlights) _row(context, h.emotion, h.start, h.end, h.peak),
       ],
+    );
+  }
+
+  Widget _row(BuildContext context, String label, double start, double end, double peak) {
+    final e = Emotion.of(label);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: e.color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: e.color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(e.icon, color: e.color, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${clock(start)} – ${clock(end)}',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
+                ),
+                Text(context.emotionName(label), style: TextStyle(color: e.color, fontSize: 12, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          Text(context.tr('peak ${percent(peak)}', 'الذروة ${percent(peak)}'), style: const TextStyle(color: Palette.muted, fontSize: 13)),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: context.tr('Play this moment', 'تشغيل هذه اللحظة'),
+            onPressed: () => onPlay(start),
+            icon: const Icon(Icons.play_arrow_rounded),
+            color: Palette.text,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -443,8 +454,8 @@ class DropZone extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             context.tr(
-              'We score every second of Egyptian Arabic speech and flag the angry moments.',
-              'نحلل كل ثانية من الكلام بالعامية المصرية ونحدد لحظات الغضب.',
+              'We score every second of Egyptian Arabic speech and highlight the emotional moments, angry ones first.',
+              'نحلل كل ثانية من الكلام بالعامية المصرية ونبرز اللحظات الانفعالية، ولحظات الغضب أولًا.',
             ),
             textAlign: TextAlign.center,
             style: const TextStyle(color: Palette.muted, fontSize: 14),

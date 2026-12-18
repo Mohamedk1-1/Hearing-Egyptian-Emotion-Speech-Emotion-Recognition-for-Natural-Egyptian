@@ -4,7 +4,7 @@
 
 GET  /health    is the model loaded
 GET  /info      model details and its score on the locked Egyptian test set
-POST /analyse   whole-clip result, 2 s timeline and angry moments, in one call (the web app uses this)
+POST /analyse   whole-clip result, 2 s timeline, angry and other emotional moments, in one call (the web app uses this)
 POST /predict   whole-clip result only
 POST /timeline  2 s timeline only
 

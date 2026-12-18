@@ -16,8 +16,8 @@ optional: speaker, recording, gender, channel (phone, call, mic, ...), origin (y
 
 Confidence intervals resample whole speakers when test.csv has a speaker column (as the
 proposal asks), otherwise whole recordings, otherwise clips. When test.csv has a b2 column,
-the success test from the proposal runs too: a paired bootstrap over speakers of the UAR
-difference between this model and B2; it succeeds if the 95% interval excludes 0.
+the success test from the proposal runs too: this model must beat B2 by at least 0.05 UAR
+with non-overlapping 95% intervals.
 <data>/lock.json (from build_test_data.py) says whether the Egyptian test set matches the lock.
 """
 
@@ -67,6 +67,8 @@ def label_sets(config):
 
 def load_tests(data, config, max_per_set):
     csv = os.path.join(data, "test.csv")
+    if not os.path.exists(csv):
+        raise SystemExit(f"{csv} not found: there is no test data here (see README, Submission image)")
     df = pd.read_csv(csv)
     missing = {"path", "source", "task", "label"} - set(df.columns)
     if missing:
@@ -187,8 +189,13 @@ def score(preds, config, boots):
 
 
 def success_test(preds, config, boots):
-    """The proposal's success test for every test set with B2 predictions: paired bootstrap over speakers."""
-    from evaluation.protocol import PLANNING_TARGET, paired_bootstrap
+    """The proposal's success test for every test set with B2 predictions.
+
+    Success: at least +0.05 UAR over B2 and non-overlapping 95% intervals (speakers resampled).
+    The paired interval of the gain is shown too, but it does not decide.
+    """
+    from evaluation.metrics import bootstrap_ci, uar
+    from evaluation.protocol import paired_bootstrap, success_rule
 
     sets = label_sets(config)
     rows = []
@@ -201,13 +208,22 @@ def success_test(preds, config, boots):
         if part.empty:
             continue
         unit = resample_unit(part)
-        groups = part[unit].values if unit else np.arange(len(part))
+        groups = part[unit].values if unit else None
         y = part.label.map(labels.index).values
-        diff, lo, hi = paired_bootstrap(y, part.pred.map(labels.index).values, part.b2.map(labels.index).values, groups, len(labels), n=boots, seed=SEED)
+        ours = part.pred.map(labels.index).values
+        base = part.b2.map(labels.index).values
+        k = len(labels)
+        ci_ours = bootstrap_ci(y, ours, k, n=boots, seed=SEED, groups=groups)
+        ci_base = bootstrap_ci(y, base, k, n=boots, seed=SEED, groups=groups)
+        uar_ours, uar_base = uar(y, ours, k), uar(y, base, k)
+        gain, apart, success = success_rule(uar_ours, ci_ours, uar_base, ci_base)
+        _, lo, hi = paired_bootstrap(y, ours, base, groups if unit else np.arange(len(part)), k, n=boots, seed=SEED)
         rows.append({
             "test set": name, "clips": len(part), "resampled": f"{part[unit].nunique()} {unit}s" if unit else "clips",
-            "UAR gain over B2": diff, "95% CI": f"{lo:+.3f} to {hi:+.3f}",
-            "success (CI excludes 0)": bool(lo > 0), f"target +{PLANNING_TARGET:.2f} reached": bool(diff >= PLANNING_TARGET),
+            "UAR": uar_ours, "95% CI": f"{ci_ours[0]:.3f} to {ci_ours[1]:.3f}",
+            "B2 UAR": uar_base, "B2 95% CI": f"{ci_base[0]:.3f} to {ci_base[1]:.3f}",
+            "UAR gain over B2": gain, "paired 95% CI of gain": f"{lo:+.3f} to {hi:+.3f}",
+            "intervals apart": apart, "success": success,
         })
     return pd.DataFrame(rows)
 
@@ -398,12 +414,13 @@ def main(argv=None):
     lock_path = os.path.join(args.data, "lock.json")
     lock = json.load(open(lock_path, encoding="utf-8")) if os.path.exists(lock_path) else None
     success = success_test(preds, config, args.bootstrap)
-    section("Success test: paired bootstrap against B2 (emotion2vec+ zero shot)")
+    section("Success test: at least +0.05 UAR over B2 (emotion2vec+ zero shot), intervals apart")
     if len(success):
         say(table(success.to_dict("records"), list(success.columns)))
         say()
-        say(f"Gain in UAR over B2, with a 95% interval from {args.bootstrap} paired resamples: both systems are scored "
-            "on the same resampled speakers. The proposal's test is the Egyptian five-class set.")
+        say(f"Success needs both: a gain of at least 0.05 UAR over B2, and 95% intervals ({args.bootstrap} resamples) "
+            "that do not overlap. The paired interval of the gain is for information. The proposal's test is the "
+            "Egyptian five-class set, and it is only valid when people, not B2, labelled it.")
     else:
         say("No B2 predictions in test.csv (column b2), so the success test cannot run here. "
             "scripts/kaggle_export_test_set.py writes them.")
