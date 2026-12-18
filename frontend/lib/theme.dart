@@ -2,16 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// Colours and text styles shared by every screen.
 class Palette {
-  static const background = Color(0xFF0A0E14);
-  static const surface = Color(0xFF111722);
-  static const surfaceHigh = Color(0xFF172030);
-  static const border = Color(0xFF243044);
-  static const text = Color(0xFFE7EBF3);
-  static const muted = Color(0xFF8C98AC);
-  static const faint = Color(0xFF5B677B);
-  static const accent = Color(0xFF4F8CFF);
-  static const ok = Color(0xFF34D399);
-  static const danger = Color(0xFFF25C54);
+  static const background = Color(0xFFF4F7F7);
+  static const surface = Color(0xFFFFFFFF);
+  static const surfaceHigh = Color(0xFFEAF0F1);
+  static const border = Color(0xFFD8E2E4);
+  static const text = Color(0xFF14262B);
+  static const muted = Color(0xFF4F636A);
+  static const faint = Color(0xFF66777D);
+  static const accent = Color(0xFF0F766E);
+  static const ok = Color(0xFF15803D);
+  static const danger = Color(0xFFC62828);
 }
 
 /// How each model label is shown.
@@ -22,11 +22,11 @@ class Emotion {
   final IconData icon;
 
   static const _known = {
-    'neutral': Emotion('Neutral', Color(0xFF9AA6B8), Icons.sentiment_neutral_rounded),
-    'low': Emotion('Low energy', Color(0xFF7C8CF8), Icons.bedtime_rounded),
+    'neutral': Emotion('Neutral', Color(0xFF64748B), Icons.sentiment_neutral_rounded),
+    'low': Emotion('Low energy', Color(0xFF4F5BD5), Icons.bedtime_rounded),
     'angry': Emotion('Angry', Palette.danger, Icons.local_fire_department_rounded),
-    'happy': Emotion('Happy', Color(0xFFF7B731), Icons.sentiment_very_satisfied_rounded),
-    'surprised': Emotion('Surprised', Color(0xFFE879F9), Icons.auto_awesome_rounded),
+    'happy': Emotion('Happy', Color(0xFFB45309), Icons.sentiment_very_satisfied_rounded),
+    'surprised': Emotion('Surprised', Color(0xFFA21CAF), Icons.auto_awesome_rounded),
     'high': Emotion('High arousal', Palette.danger, Icons.bolt_rounded),
   };
 
@@ -37,8 +37,8 @@ class Emotion {
 ThemeData buildTheme() {
   final base = ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
-    colorScheme: const ColorScheme.dark(
+    brightness: Brightness.light,
+    colorScheme: const ColorScheme.light(
       primary: Palette.accent,
       secondary: Palette.accent,
       surface: Palette.surface,
@@ -107,13 +107,19 @@ class Panel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (title != null) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text(title!, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                ),
-                ?trailing,
-              ],
+            // Wraps, so a long legend or button moves under the title on a phone.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 16,
+                runSpacing: 8,
+                children: [
+                  Text(title!, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                  ?trailing,
+                ],
+              ),
             ),
             const SizedBox(height: 16),
           ],

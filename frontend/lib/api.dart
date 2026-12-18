@@ -14,8 +14,11 @@ Uri apiUri(String path) {
 }
 
 class ApiException implements Exception {
-  ApiException(this.message, {this.retryable = false});
+  ApiException(this.message, {this.retryable = false, this.unreachable = false});
   final String message;
+
+  /// True when no answer came back at all.
+  final bool unreachable;
 
   /// True when trying the same file again may work (server down, timeout or 5xx).
   final bool retryable;
@@ -64,6 +67,9 @@ class Moment {
   final double peak;
 }
 
+/// Below this confidence the interface says it is not sure instead of naming one emotion.
+const uncertainBelow = 0.5;
+
 class Analysis {
   Analysis.fromJson(Map<String, dynamic> j)
     : duration = (j['duration'] as num).toDouble(),
@@ -83,6 +89,8 @@ class Analysis {
   final List<Segment> timeline;
   final List<Moment> moments;
   final String flagLabel;
+
+  bool get uncertain => confidence < uncertainBelow;
 
   /// Share of the timeline windows that each emotion wins, in label order.
   Map<String, double> get mix {
@@ -156,7 +164,7 @@ Future<Analysis> analyse(AudioInput audio) async {
   try {
     r = await http.Response.fromStream(await request.send());
   } catch (_) {
-    throw ApiException('Could not reach the model server. Is it running?', retryable: true);
+    throw ApiException('Could not reach the model server. Is it running?', retryable: true, unreachable: true);
   }
   if (r.statusCode != 200) throw ApiException(_detail(r), retryable: r.statusCode >= 500);
   return Analysis.fromJson(jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>);
