@@ -85,3 +85,29 @@ def test_api_analyse_and_info(wav):
     assert r.status_code == 200 and r.json()["duration"] == 3.0
     r = client.post("/analyse", files={"file": ("notes.txt", b"not audio", "text/plain")})
     assert r.status_code == 415
+
+
+@pytest.mark.parametrize("endpoint", ["/analyse", "/predict", "/timeline"])
+def test_api_refuses_long_and_large_uploads(tmp_path, monkeypatch, endpoint):
+    from fastapi.testclient import TestClient
+
+    from backend import api
+
+    client = TestClient(api.app)
+    path = tmp_path / "long.wav"
+    sf.write(path, np.zeros(16000 * 3, np.float32), 16000)
+    body = path.read_bytes()
+    monkeypatch.setattr(api, "MAX_SEC", 2)
+    assert client.post(endpoint, files={"file": ("long.wav", body, "audio/wav")}).status_code == 400
+
+    monkeypatch.setattr(api, "MAX_BYTES", 1000)
+    monkeypatch.setattr(api, "FORM_BYTES", 1000)
+    r = client.post(endpoint, files={"file": ("big.wav", body, "audio/wav")}, headers={"Origin": "https://example.org"})
+    assert r.status_code == 413 and "larger" in r.json()["detail"]
+    assert r.headers["access-control-allow-origin"] == "*"
+
+    # The same body sent in chunks, so without a Content-Length header.
+    form = b'--x\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\n\r\n' + body + b"\r\n--x--\r\n"
+    chunks = (form[i : i + 500] for i in range(0, len(form), 500))
+    r = client.post(endpoint, content=chunks, headers={"Content-Type": "multipart/form-data; boundary=x"})
+    assert r.status_code == 413
