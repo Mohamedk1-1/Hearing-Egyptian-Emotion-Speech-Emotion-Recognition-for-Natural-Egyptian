@@ -14,7 +14,7 @@ String csvCell(String value) {
 /// One row per analysed call. The leading byte-order mark makes Excel read Arabic file names correctly.
 String reportCsv(List<(String, Analysis)> calls) {
   final rows = [
-    ['file', 'duration_seconds', 'overall_emotion', 'confidence', 'uncertain', 'flagged_emotion', 'flagged_moments', 'flagged_seconds', 'flagged_times'],
+    ['file', 'duration_seconds', 'overall_emotion', 'confidence', 'uncertain', 'flagged_emotion', 'flagged_moments', 'flagged_seconds', 'flagged_times', 'other_emotional_moments'],
     for (final (name, a) in calls)
       [
         name,
@@ -26,6 +26,7 @@ String reportCsv(List<(String, Analysis)> calls) {
         '${a.moments.length}',
         angrySeconds(a).toStringAsFixed(1),
         a.moments.map((m) => '${clock(m.start)}-${clock(m.end)}').join('; '),
+        a.highlights.map((h) => '${h.emotion} ${clock(h.start)}-${clock(h.end)}').join('; '),
       ],
   ];
   return '\uFEFF${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n';

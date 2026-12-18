@@ -52,7 +52,7 @@ Given a short clip of **Egyptian Arabic speech**, the system predicts the speake
 </p>
 
 > [!NOTE]
-> **The demo:** a web app (Flutter) on top of the FastAPI backend. Drop a call recording or speak into the microphone: it shows the overall emotion, a second-by-second emotion timeline you can click to play, and a red alert with the time of every angry moment. Start it with `docker compose up --build` and open http://localhost:8000.
+> **The demo:** a web app (Flutter) on top of the FastAPI backend. Drop a call recording or speak into the microphone: it shows the overall emotion, a second-by-second emotion timeline you can click to play, every emotional moment (angry ones in red, first), and a review list when you add several calls. English or Arabic. Start it with `docker compose up --build` and open http://localhost:8000.
 
 ---
 
@@ -99,7 +99,7 @@ Unseen Egyptian speakers and YouTube channels, labelled and then **frozen**. No 
 <td width="50%" valign="top">
 
 ### 🔀 3. Acoustic + text fusion
-A Whisper transcript scored by **MARBERT**, an Arabic dialect model fine-tuned for sentiment, helps separate *angry* from *happy*, the two classes that sound most alike. Negative sentiment pushes towards *angry* and positive towards *happy*.
+A Whisper transcript is scored by **MARBERT**, an Arabic dialect model fine-tuned for sentiment, to separate *angry* from *happy*, the two classes that sound most alike. **So far it has not helped:** the Egyptian dev set gave it a weight of 0, so the shipped model uses the sound alone (see [Results](#-results)).
 
 </td>
 <td width="50%" valign="top">
@@ -177,7 +177,7 @@ flowchart LR
 - **Labelling:** in **Label Studio** or in a CSV sheet. The script (or the notebook) writes `annotation_sheet.csv` in random order with one column per member (`label_ali`, `label_khaled`, ...), plus `label_studio/config.xml` and `label_studio/tasks.json` to create the Label Studio project; `import-ls` copies a Label Studio JSON export back into the sheet. Each clip is labelled by the **three members who did not collect it**: the collector's cell holds `-` and a vote there is ignored. Majority vote decides the label, clips with no majority are dropped, and **Fleiss' κ** is reported on the clips with three human labels. Machine labels (columns starting with `label_auto`, e.g. from emotion2vec+) count only for train clips and never for κ, because emotion2vec+ is the B2 baseline. The result is `egyptian.csv`, which the training notebook reads.
 - **Test lock:** `lock` writes `test_lock.json` with a SHA-256 of every test clip and its label. `finalize` refuses to change a locked test set, and both training notebooks check the lock before scoring the Egyptian test set. They never carve a test set out of dev.
 - **Splits:** ANAD has only 8 calls, so it is used with **leave-one-call-out**: 8 folds pick the number of epochs and give the category numbers, then the final model trains on all 8 calls (`ANAD_LOCO = True` in all three training notebooks; `False` restores the old fixed split by call, and in the P3 notebooks saves the 8 extra trainings). BAVED is split by *speaker* (≈ 64 / 16 / 20 train / dev / test). Egyptian speakers and YouTube channels are assigned to one split each, balanced by gender, and the split is saved to `speaker_splits.csv` so it stays fixed. Egyptian test speakers and channels appear **nowhere else**.
-- **Release:** for YouTube data we release **only labels, links and timestamps**. Volunteer audio is released anonymised only if all participants agree.
+- **Release:** for YouTube data we release **only labels, links and timestamps**. Volunteer audio is released anonymised only if all participants agree. `python scripts/prepare_dataset.py release` writes `release/labels.csv` (with `--links links.csv` for the links and timestamps) and a copy of the test lock, with no audio, names or file names. **Nothing is published yet.**
 
 </details>
 
@@ -240,7 +240,7 @@ Macro-F1 · Angry recall · Arousal UAR · Confusion matrix · Results by subset
 <td width="33%" align="center">
 
 ### 🏆 Success
-**Paired bootstrap** over test speakers (1,000 resamples): the 95% interval of the UAR gain over **emotion2vec+** (B2) excludes 0. Planning target: about **8 UAR points**
+At least **5 UAR points** over **emotion2vec+** (B2) on the Egyptian test set, with **non-overlapping 95% bootstrap intervals** (1,000 resamples over speakers)
 
 </td>
 </tr>
@@ -256,7 +256,7 @@ Results from the Kaggle runs of 17 December 2026, which follow the proposal's pr
 - P1 and P2 come from [`egyptian-emotion-p1-p2-proposal`](https://www.kaggle.com/code/alimohab/egyptian-emotion-p1-p2-proposal) (`notebooks/egyptian_emotion_recognition.ipynb`).
 - P3 comes from [`egyptian-emotion-p3-proposal`](https://www.kaggle.com/code/alimohab/egyptian-emotion-p3-proposal) (`notebooks/Speech_Notebook_V1.ipynb`).
 
-Both Kaggle notebooks are private for now, so the links work only for the account that ran them. The P3 numbers are also saved in the repository, in `models/emotion_bundle/results.csv`. The P1/P2 run left no files in the repository: `egyptian_emotion_recognition.ipynb` is committed without outputs. The outputs saved in `Speech_Notebook_V1.ipynb` are from the **earlier** 11 December run (see [Earlier P3 run](#earlier-p3-run-11-december-2026)), not the run in the tables below.
+Both Kaggle notebooks are private for now, so the links work only for the account that ran them. The P3 numbers are also saved in the repository, in `models/emotion_bundle/results.csv`. The P1/P2 run left no files in the repository: `egyptian_emotion_recognition.ipynb` is committed without outputs. `Speech_Notebook_V1.ipynb` is committed without outputs too: the ones it held came from the earlier 11 December run (see [Earlier P3 run](#earlier-p3-run-11-december-2026)).
 
 > [!WARNING]
 > **The Egyptian labels are machine labels.** The 248 Egyptian clips were labelled by emotion2vec+, which is also B2. B2 therefore scores 1.0 on the Egyptian test set, and the success test against B2 is reported but **does not count**. Both notebooks print this warning. The Egyptian test set holds 143 clips from 7 speakers, with only 1 angry clip.
@@ -273,14 +273,14 @@ Both Kaggle notebooks are private for now, so the links work only for the accoun
 
 <sub>² B2 made the Egyptian labels, so this number only shows that the labels are B2's. B3 in the P3 notebook is trained on the Egyptian train split, whose labels also come from emotion2vec+, so it scores 0.963 there. The table shows B3 from the P1/P2 notebook (0.342), which is trained on BAVED and ANAD only.</sub>
 
-**Success test** (paired bootstrap over the 7 Egyptian test speakers, gain in 5-class UAR over B2):
+**Success test** (the proposal's rule: at least +0.05 five-class UAR over B2 on the Egyptian test set, with non-overlapping 95% intervals):
 
-| System | Gain over B2 | 95% interval | Excludes 0 in our favour | +0.08 target |
-|:--|:--:|:--:|:--:|:--:|
-| P2 acoustics + text | −0.800 | −0.851 to −0.547 | ❌ | ❌ |
-| P3 + text | −0.602 | −0.655 to −0.386 | ❌ | ❌ |
+| System | UAR (95% CI) | B2 UAR (95% CI) | Gain | Paired 95% CI of the gain | Success |
+|:--|:--:|:--:|:--:|:--:|:--:|
+| P2 acoustics + text | 0.200 (0.149 to 0.453) | 1.000 (1.000 to 1.000) ² | −0.800 | −0.851 to −0.547 | ❌ |
+| P3 + text | 0.398 (0.345 to 0.614) | 1.000 (1.000 to 1.000) ² | −0.602 | −0.655 to −0.386 | ❌ |
 
-Not valid either way, because B2 made the labels.
+Not valid either way, because B2 made the labels. The test can only be decided after people label the test clips.
 
 P3 trains on ESD and RAVDESS too. On held-out ESD and RAVDESS speakers it reaches **0.787 five-class UAR (0.729 to 0.850)**, against 0.939 for B2.
 
@@ -309,7 +309,7 @@ The demo ships the **single model** (seed 0). The ensemble averages seeds 0 and 
 
 #### Earlier P3 run (11 December 2026)
 
-The first P3 run (`models/emotion_bundle_V2/`, and the outputs still saved in `Speech_Notebook_V1.ipynb`) came **before** the protocol fixes. ANAD was split by call (test calls v1, v4, v6), there was no locked Egyptian test split, so 39 clips were moved from dev to test, and the text branch used `CAMeL-Lab/bert-base-arabic-camelbert-da-sentiment`. Its numbers are **not comparable** with the tables above, because the test sets differ.
+The first P3 run (`models/emotion_bundle_V2/`) came **before** the protocol fixes. ANAD was split by call (test calls v1, v4, v6), there was no locked Egyptian test split, so 39 clips were moved from dev to test, and the text branch used `CAMeL-Lab/bert-base-arabic-camelbert-da-sentiment`. Its numbers are **not comparable** with the tables above, because the test sets differ.
 
 | Test set and metric | P3 single | P3 ensemble / + text | B2 | B3 |
 |:--|:--:|:--:|:--:|:--:|
@@ -325,10 +325,22 @@ On the ANAD test calls that model labelled all 150 angry clips *surprised* and a
 - **P3 is the best system on Egyptian speech.** It reaches 0.398 five-class UAR, twice P1/P2 (0.200, the same as always guessing the majority class) and above B3 (0.342).
 - **P1 is the best on BAVED arousal.** It scores 0.763 against 0.716 for B2, but the intervals overlap heavily, so the gain is not established.
 - **The 2-seed ensemble helps a little.** It moves Egyptian test UAR from 0.389 to 0.398 and ESD + RAVDESS from 0.776 to 0.787. On BAVED arousal the single model is slightly better (0.722 against 0.708). All of these differences are well inside the intervals.
-- **The text branch adds nothing.** Leave-one-speaker-out picked a fusion weight of 0 in both notebooks, so P2 equals P1 and "P3 + text" equals P3.
+- **The text branch adds nothing.** Leave-one-speaker-out picked a fusion weight of 0 in both notebooks, so P2 equals P1 and "P3 + text" equals P3. Two gentler ways of using the text (P2b, a weight below 0.5, and P2c, text only when the sound is unsure) are written in `egyptian_emotion_recognition.ipynb` but **have no results yet**.
 - **B2 is still far ahead on acted English and Mandarin speech.** On ESD + RAVDESS it scores 0.939 against 0.787 for P3, so emotion2vec+ remains a strong baseline where its training data fits.
 - **ANAD category is not learned.** Every trained model scores below the majority baseline under leave-one-call-out (P1 0.095, P3 0.101), and only B2 (0.320) does better. ANAD has 8 calls and each call carries mostly one emotion, so the models learn the call rather than the emotion.
 - **Main errors on Egyptian speech.** P1 calls 31 of the 66 neutral test clips happy and 24 of the 29 low clips neutral.
+
+### 🔍 Failure analysis (shipped model, from the numbers on record)
+
+| What fails | Evidence | Likely reason (not tested) |
+|:--|:--|:--|
+| Angry Egyptian speech | The only angry test clip is missed (recall 0 of 1) | One clip says little either way; the Egyptian train split is also small |
+| Surprised Egyptian speech | Recall 0.286 | Few examples, and mostly from acted or talk-show audio |
+| New dialect and natural speech | 0.389 on Egyptian test against 0.704 on the open dev sets and 0.776 on held-out ESD + RAVDESS | Training is mostly acted, non-Egyptian or single-word audio |
+| Telling category apart on ANAD | 0.101, below the majority class | 8 calls, each mostly one emotion, so the model learns the call |
+| Arousal on Egyptian speech | 0.575, against 0.863 on ESD + RAVDESS | Same gap as above, one level up |
+
+**Not measured yet:** results by gender, by telephone or microphone and by source, and the Egyptian confusion matrix of the shipped model. `python -m evaluation` prints all of them (and saves `subsets.csv` and `confusion_*.png`) as soon as `test_data/` is built from the Kaggle export (see [Submission image](#-submission-image-evaluate-the-saved-model)).
 
 ### 🧭 Honest status
 
@@ -340,7 +352,9 @@ On the ANAD test calls that model labelled all 150 angry clips *surprised* and a
 ### 🗺 Remaining work
 
 - [ ] Label the Egyptian test clips with three annotators and report Fleiss' κ (`scripts/prepare_dataset.py`, Label Studio). Then rerun the success test.
-- [x] Freeze `speaker_splits.csv` and lock the Egyptian test set (`test_lock.json`, 143 clips, 7 speakers, machine labels).
+- [x] Freeze `speaker_splits.csv` and lock the Egyptian test set (`test_lock.json`, 143 clips, 7 speakers, machine labels). Lock it again after the human labels (`lock --force`).
+- [ ] Publish the labels and the lock: `python scripts/prepare_dataset.py release`, then commit `release/`.
+- [ ] Build `test_data/` from the Kaggle export, run the evaluation and report the breakdowns and confusion matrices.
 - [x] Score ANAD category by leave-one-call-out.
 - [x] Test the text branch and tune the fusion weight by leave-one-speaker-out (picked weight 0).
 - [ ] Close the arousal and category gap to B2: try an emotion2vec+ backbone fine-tuned on our data.
@@ -357,7 +371,7 @@ On the ANAD test calls that model labelled all 150 angry clips *surprised* and a
 
 The submitted Docker image holds the code, the trained weights (`models/emotion_bundle/`) and the test clips (`test_data/`). Its default command trains nothing: it loads the saved model, scores it on the test data on CPU, and prints
 
-1. **metrics** for every test set: UAR with a 95% bootstrap CI over speakers, macro-F1, angry recall, accuracy and chance level, results by subset (telephone or not, YouTube or volunteer, gender), the **success test** (paired bootstrap of the UAR gain over B2, when `test.csv` has B2 predictions) and whether the Egyptian test set matches the lock, plus the results logged on Kaggle during training for reference;
+1. **metrics** for every test set: UAR with a 95% bootstrap CI over speakers, macro-F1, angry recall, accuracy and chance level, results by subset (telephone or not, YouTube or volunteer, gender), the **success test** (the proposal's rule against B2, when `test.csv` has B2 predictions) and whether the Egyptian test set matches the lock, plus the results logged on Kaggle during training for reference;
 2. **training curves** from `training_history.csv` (loss and dev UAR per epoch, drawn in the terminal and saved as `training_curves.png`);
 3. **error analysis**: confusion matrices, recall per class, the most common and most confident mistakes, and accuracy by clip length, gender and speaker.
 
@@ -393,7 +407,7 @@ docker run --rm <image> pytest -q                                               
 
    Without a Kaggle export, `--egyptian data/egyptian` takes the Egyptian **test** split from a local folder and checks it against `test_lock.json` (no B2 predictions, so no success test). With `ANAD_LOCO = True` there is no ANAD test split: the ANAD numbers come from leave-one-call-out in `results.csv`.
 
-3. Build, check and push:
+3. Build, check and push (`<dockerhub-user>` is your Docker Hub account and `<team>` your course team number):
 
    ```bash
    docker build -t <dockerhub-user>/dsai456-2627-<team>:final .
@@ -424,8 +438,8 @@ The steps below run the trained model locally on CPU. To skip the Python setup, 
 
 ```bash
 # 1. Clone
-git clone https://github.com/Mohamedk1-1/Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian-Arabic.git
-cd Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian-Arabic
+git clone https://github.com/Mohamedk1-1/Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian.git
+cd Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian
 
 # 2. Create a virtual environment and install
 python -m venv .venv
@@ -462,11 +476,11 @@ flutter build web --release --no-web-resources-cdn   # writes frontend/build/web
 flutter test                                         # parsing and formatting tests
 ```
 
-`--no-web-resources-cdn` bundles the Flutter engine and the Roboto font, so the page works without internet. While you change the app, `flutter run -d chrome --dart-define=API_URL=http://127.0.0.1:8000` talks to a running backend (CORS is open). The app uses three endpoints: `GET /info` (model name, test score), `POST /analyse` (one call returns the overall result, the timeline and the merged angry moments) and the static files.
+`--no-web-resources-cdn` bundles the Flutter engine and the Roboto font, so the English page works without internet. **The Arabic interface still needs internet:** the app ships no Arabic font, so the browser downloads one from Google Fonts, and offline the Arabic text shows as empty boxes. While you change the app, `flutter run -d chrome --dart-define=API_URL=http://127.0.0.1:8000` talks to a running backend (CORS is open). The app uses three endpoints: `GET /info` (model name, test score), `POST /analyse` (one call returns the overall result, the timeline, the angry moments and the other emotional moments) and the static files.
 
 ### 🐳 Run with Docker
 
-Docker is the easiest way to try the demo. You don't need to set up Python or Flutter, and the steps are the same on Windows, macOS and Linux. The image contains the code, its dependencies, the trained model and the test clips, so it runs with nothing mounted. Put the bundle in `models/emotion_bundle/` and the clips in `test_data/` before you build (see [Submission image](#-submission-image-evaluate-the-saved-model)).
+Docker is the easiest way to try the demo. You don't need to set up Python or Flutter, and the steps are the same on Windows, macOS and Linux. The image contains the code, its dependencies and the trained model, so it runs with nothing mounted. The demo builds from a fresh clone (after `git lfs pull`). The test clips are not in the repository: they are only needed for the evaluation and the submitted image (see [Submission image](#-submission-image-evaluate-the-saved-model)).
 
 #### ✅ Prerequisites
 
@@ -479,8 +493,8 @@ Docker is the easiest way to try the demo. You don't need to set up Python or Fl
 **1. Clone the repository**
 
 ```bash
-git clone https://github.com/Mohamedk1-1/Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian-Arabic.git
-cd Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian-Arabic
+git clone https://github.com/Mohamedk1-1/Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian.git
+cd Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian
 ```
 
 **2. Put the model bundle in `models/emotion_bundle/`**
@@ -520,10 +534,13 @@ The first build downloads Flutter, Python, PyTorch (CPU) and the other dependenc
 
 Wait until the log prints `Uvicorn running on http://0.0.0.0:8000`, then open **http://localhost:8000**. Drop a recording on the page, choose a file, or record with the microphone; the analysis starts by itself. A 30-second recording takes about 15 seconds on a laptop CPU.
 
-- **Overall emotion** for the whole recording, with its confidence.
-- **Angry moments:** the card turns red when there is one, and lists when each starts and ends, with a play button.
-- **Emotion over time:** one bar per second, coloured by emotion, with the bar height showing confidence. Hover for the details, click to play from there. Angry stretches are underlined in red.
+- **Overall emotion** for the whole recording, with its confidence. Below 50% it says *Uncertain*.
+- **Angry moments:** the card turns red when there is one, and says when the first starts and how long they last in total.
+- **Emotional moments:** angry ones first, then stretches that sound low, happy or surprised (confidence 50% or more), each with a play button.
+- **Emotion over time:** one bar per second, coloured by emotion, with the bar height showing confidence. Hover for the details, click to play from there. A band underneath marks the emotional moments.
 - **Whole recording** probabilities, the **emotion mix**, and a table of every 2 s segment.
+- **Several calls:** add them together; they are analysed one by one and listed with the most angry time first. **Export CSV** saves the results.
+- **العربية / English** switches the language.
 
 The model chip at the top right opens the model details and its score on the Egyptian test set. Microphone recording needs `localhost` or HTTPS, because browsers only allow the microphone on secure pages.
 
@@ -567,7 +584,7 @@ The same server that hosts the web app is the API, so `docker compose up` starts
 |:--|:--|:--|
 | `GET /health` | | labels and whether the text branch is on |
 | `GET /info` | | backbone, training data, device and the Egyptian test score from `results.csv` |
-| `POST /analyse` | audio file | everything the web app shows: overall result, 2 s timeline with probabilities, and the angry moments merged into time ranges |
+| `POST /analyse` | audio file | everything the web app shows: overall result, 2 s timeline with probabilities, angry moments (`moments`) and other emotional moments (`highlights`) as time ranges |
 | `POST /predict` | audio file | label, confidence, probabilities, transcript (averaged over the whole recording in 4 s windows) |
 | `POST /timeline` | audio file | 2 s windows with emotion, confidence and a flag on the angry ones |
 

@@ -70,6 +70,20 @@ class Moment {
 /// Below this confidence the interface says it is not sure instead of naming one emotion.
 const uncertainBelow = 0.5;
 
+/// A stretch with an emotion other than neutral and the flagged one.
+class Highlight {
+  Highlight.fromJson(Map<String, dynamic> j)
+    : start = (j['start'] as num).toDouble(),
+      end = (j['end'] as num).toDouble(),
+      peak = (j['peak'] as num).toDouble(),
+      emotion = j['emotion'] as String;
+
+  final double start;
+  final double end;
+  final double peak;
+  final String emotion;
+}
+
 class Analysis {
   Analysis.fromJson(Map<String, dynamic> j)
     : duration = (j['duration'] as num).toDouble(),
@@ -79,6 +93,7 @@ class Analysis {
       transcript = ((j['clip'] as Map)['transcript'] as String?) ?? '',
       timeline = [for (final s in j['timeline'] as List) Segment.fromJson(s as Map<String, dynamic>)],
       moments = [for (final m in j['moments'] as List) Moment.fromJson(m as Map<String, dynamic>)],
+      highlights = [for (final h in j['highlights'] as List? ?? const []) Highlight.fromJson(h as Map<String, dynamic>)],
       flagLabel = j['flag_label'] as String? ?? 'angry';
 
   final double duration;
@@ -88,6 +103,7 @@ class Analysis {
   final String transcript;
   final List<Segment> timeline;
   final List<Moment> moments;
+  final List<Highlight> highlights;
   final String flagLabel;
 
   bool get uncertain => confidence < uncertainBelow;

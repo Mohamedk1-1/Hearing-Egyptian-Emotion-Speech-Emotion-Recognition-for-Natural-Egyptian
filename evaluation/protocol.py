@@ -1,8 +1,9 @@
 """The evaluation protocol from the proposal (sections 4 to 6), in plain numpy.
 
-- `paired_bootstrap`: the success test. Resample test speakers with replacement 1,000 times,
-  take the UAR difference between two systems on each resample, and report its 95% interval.
-  The project succeeds if the interval excludes 0 (lo > 0).
+- `success_rule`: the success test (section 5). The system must beat emotion2vec+ (B2) by at
+  least 5 UAR points and the two 95% bootstrap intervals must not overlap.
+- `paired_bootstrap`: a second look at the same comparison, not the success test. Resample test
+  speakers with replacement 1,000 times and report the 95% interval of the UAR difference.
 - `loso_weight`: the one parameter P2 tunes on the Egyptian dev set, the fusion weight, picked
   from 11 values between 0 and 1 by leave-one-speaker-out over the dev speakers.
 - `loco_folds`: leave-one-call-out folds for ANAD (8 calls, 8 folds).
@@ -16,12 +17,19 @@ import numpy as np
 from evaluation.metrics import uar
 
 FUSION_WEIGHTS = [round(float(w), 1) for w in np.linspace(0, 1, 11)]
-PLANNING_TARGET = 0.08
+SUCCESS_MARGIN = 0.05  # UAR over B2
 
 
 def _members(groups):
     groups = np.asarray(groups)
     return [np.where(groups == g)[0] for g in np.unique(groups)]
+
+
+def success_rule(uar_a, ci_a, uar_b, ci_b, margin=SUCCESS_MARGIN):
+    """(gain, intervals apart, success) of system a over baseline b; each ci is (low, high)."""
+    gain = float(uar_a - uar_b)
+    apart = bool(ci_a[0] > ci_b[1])
+    return gain, apart, bool(gain >= margin - 1e-9 and apart)
 
 
 def paired_bootstrap(y, pred_a, pred_b, groups, k, fn=uar, n=1000, seed=0):
