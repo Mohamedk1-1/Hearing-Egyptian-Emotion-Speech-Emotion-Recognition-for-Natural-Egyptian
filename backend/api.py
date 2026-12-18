@@ -18,27 +18,63 @@ import tempfile
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import JSONResponse
 
 from backend.inference import EmotionModel, UnreadableAudio
 
 MAX_SEC = 300
 MAX_BYTES = 60 * 1024 * 1024
+FORM_BYTES = 64 * 1024  # room for the multipart headers around the file
+TOO_LARGE = f"The file is larger than {MAX_BYTES // 2**20} MB."
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.environ.get("WEB_DIR", os.path.join(os.path.dirname(HERE), "frontend", "build", "web"))
 
+
+class LimitUpload:
+    """Refuse a request body over the limit while it arrives.
+
+    FastAPI saves the whole upload before an endpoint runs, so a check there is too late.
+    Content-Length is checked first; the bytes are also counted, because that header can be missing or wrong.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        limit = MAX_BYTES + FORM_BYTES
+        length = dict(scope["headers"]).get(b"content-length", b"")
+        if length.isdigit() and int(length) > limit:
+            return await JSONResponse({"detail": TOO_LARGE}, 413)(scope, receive, send)
+        seen = 0
+
+        async def counted():
+            nonlocal seen
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > limit:
+                raise StarletteHTTPException(413, TOO_LARGE)
+            return message
+
+        await self.app(scope, counted, send)
+
+
 app = FastAPI(title="Egyptian emotion API")
+# Added before CORS so that the 413 answer also carries the CORS headers.
+app.add_middleware(LimitUpload)
 # The Flutter dev server runs on another port; the built app is served from this one.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
 model = EmotionModel(os.environ.get("EMOTION_BUNDLE", "models/emotion_bundle"), use_text=os.environ.get("USE_TEXT") == "1")
 
 
 def save(upload):
+    if upload.size is not None and upload.size > MAX_BYTES:
+        raise HTTPException(413, TOO_LARGE)
     suffix = os.path.splitext(upload.filename or "")[1] or ".wav"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
         shutil.copyfileobj(upload.file, f)
-    if os.path.getsize(f.name) > MAX_BYTES:
-        os.remove(f.name)
-        raise HTTPException(413, f"The file is larger than {MAX_BYTES // 2**20} MB.")
     return f.name
 
 
@@ -75,12 +111,12 @@ def analyse(file: UploadFile = File(...)):
 
 @app.post("/predict")
 def predict(file: UploadFile = File(...)):
-    return run(file, model.predict_clip)
+    return run(file, lambda path: model.predict_clip(path, max_sec=MAX_SEC))
 
 
 @app.post("/timeline")
 def timeline(file: UploadFile = File(...)):
-    return run(file, model.timeline)
+    return run(file, lambda path: model.timeline(path, max_sec=MAX_SEC))
 
 
 if os.path.isdir(WEB):

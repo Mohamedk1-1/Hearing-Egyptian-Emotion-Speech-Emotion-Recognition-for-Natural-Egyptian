@@ -424,8 +424,8 @@ The steps below run the trained model locally on CPU. To skip the Python setup, 
 
 ```bash
 # 1. Clone
-git clone https://github.com/Mohamedk1-1/Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian-Arabic.git
-cd Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian-Arabic
+git clone https://github.com/Mohamedk1-1/Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian.git
+cd Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian
 
 # 2. Create a virtual environment and install
 python -m venv .venv
@@ -464,6 +464,23 @@ flutter test                                         # parsing and formatting te
 
 `--no-web-resources-cdn` bundles the Flutter engine and the Roboto font, so the page works without internet. While you change the app, `flutter run -d chrome --dart-define=API_URL=http://127.0.0.1:8000` talks to a running backend (CORS is open). The app uses three endpoints: `GET /info` (model name, test score), `POST /analyse` (one call returns the overall result, the timeline and the merged angry moments) and the static files.
 
+### 🌍 Free public page (GitHub Pages)
+
+The demo can be published as a free page at `https://mohamedk1-1.github.io/Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian/`. GitHub Pages cannot run Python, so in this version the model runs **inside the visitor's browser** and the audio never leaves their device.
+
+- **Turn it on once:** in the repository settings, open *Pages* and set *Source* to *GitHub Actions*. Every push to `main` that touches the app or the model then publishes it (`.github/workflows/pages.yml`).
+- **The model:** `scripts/export_web_model.py` converts `model.pt` to ONNX with 8-bit weights. The browser downloads it (about 330 MB) before the first analysis and keeps it for later visits.
+- **Differences from the Docker demo:** the 8-bit model's probabilities differ slightly from the original's, analysis is slower, there is no transcript, and phones may not have enough memory. Report scores from the original model, not from this page.
+
+### ☁️ Host the server version
+
+`Dockerfile.deploy` builds the web app and API only, for a host that runs containers. It leaves out the test clips, because they include volunteer recordings, so **publish this image rather than the submission image**. It listens on the port in `PORT` (8000 by default) and builds from a fresh clone after `git lfs pull`:
+
+```bash
+docker build -f Dockerfile.deploy -t egyptian-emotion-web .
+docker run --rm -p 8000:8000 egyptian-emotion-web
+```
+
 ### 🐳 Run with Docker
 
 Docker is the easiest way to try the demo. You don't need to set up Python or Flutter, and the steps are the same on Windows, macOS and Linux. The image contains the code, its dependencies, the trained model and the test clips, so it runs with nothing mounted. Put the bundle in `models/emotion_bundle/` and the clips in `test_data/` before you build (see [Submission image](#-submission-image-evaluate-the-saved-model)).
@@ -479,8 +496,8 @@ Docker is the easiest way to try the demo. You don't need to set up Python or Fl
 **1. Clone the repository**
 
 ```bash
-git clone https://github.com/Mohamedk1-1/Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian-Arabic.git
-cd Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian-Arabic
+git clone https://github.com/Mohamedk1-1/Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian.git
+cd Hearing-Egyptian-Emotion-Speech-Emotion-Recognition-for-Natural-Egyptian
 ```
 
 **2. Put the model bundle in `models/emotion_bundle/`**
@@ -561,7 +578,7 @@ Alternatively, put the values in a `.env` file next to `docker-compose.yml` (for
 
 #### 🔌 The API
 
-The same server that hosts the web app is the API, so `docker compose up` starts both. The interactive docs are at **http://localhost:8000/docs**. Recordings may be up to 5 minutes and 60 MB; they are read in memory and not stored.
+The same server that hosts the web app is the API, so `docker compose up` starts both. The interactive docs are at **http://localhost:8000/docs**. Recordings may be up to 5 minutes and 60 MB; each one is written to a temporary file while it is scored and deleted right after.
 
 | Endpoint | Input | Output |
 |:--|:--|:--|
@@ -667,12 +684,13 @@ If Docker still says read-only, open Docker Desktop's Troubleshoot menu (the bug
  ┣ 📂 demo/               # app.py + style.css (older Gradio UI over the backend)
  ┣ 📂 notebooks/          # prepare_egyptian_data, egyptian_emotion_recognition (P1/P2) + _Hatem_version, Speech_Notebook_V1 (P3), better_metrics_without_custom_data
  ┣ 📂 evaluation/         # python -m evaluation (Docker default), metrics.py, protocol.py (paired bootstrap, LOSO weight, LOCO folds), text_plots.py (terminal charts)
- ┣ 📂 scripts/            # prepare_dataset.py (clips, labelling, test lock), build_test_data.py, kaggle_export_test_set.py
+ ┣ 📂 scripts/            # prepare_dataset.py (clips, labelling, test lock), build_test_data.py, kaggle_export_test_set.py, export_web_model.py (model for GitHub Pages)
  ┣ 📂 models/             # emotion_bundle/ (shipped P3, model.pt in Git LFS), emotion_bundle_V2/ (earlier run, results only)
  ┣ 📂 data/               # local data only (not committed)
  ┣ 📂 hf-cache/           # Hugging Face models downloaded by Docker (not committed)
  ┣ 📂 tests/              # pytest: protocol, evaluation, data preparation, inference, audio reading, angry-moment merging
  ┣ 📜 Dockerfile          # builds the web app, then the CPU image for evaluation, API and demo
+ ┣ 📜 Dockerfile.deploy   # web app and API only, without the test clips, for public hosting
  ┣ 📜 docker-compose.yml  # demo (web app + API), plus evaluate and Gradio profiles
  ┣ 📜 requirements.txt
  ┣ 📜 TODO.md             # known issues not fixed yet
@@ -690,7 +708,7 @@ If Docker still says read-only, open Docker Desktop's Troubleshoot menu (the bug
 | 🟦 **Kaggle** | NVIDIA T4 / P100, 30 GPU h per member per week (≈ 120 h for the team) |
 | 🟧 **Google Colab** | Backup |
 | ⚡ **Training** | < 5 h of audio, so one XLS-R 300M run takes well under 1 h on a T4 |
-| 🟨 **Demo** | Laptop CPU or a free Hugging Face Space |
+| 🟨 **Demo** | Laptop CPU, or the visitor's browser on GitHub Pages |
 
 <details>
 <summary><b>⚠️ Risks & fallbacks (click to expand)</b></summary>

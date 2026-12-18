@@ -3,9 +3,14 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'local_model_stub.dart' if (dart.library.js_interop) 'local_model.dart';
+
 /// Where the API lives. The built app is served by the API itself, so by default it calls its own origin.
 /// For `flutter run`, pass --dart-define=API_URL=http://localhost:8000
 const _apiOverride = String.fromEnvironment('API_URL');
+
+/// True in the GitHub Pages build (--dart-define=BACKEND=browser): the model runs in the visitor's browser, with no server.
+const browserModel = String.fromEnvironment('BACKEND') == 'browser';
 
 Uri apiUri(String path) {
   if (_apiOverride.isNotEmpty) return Uri.parse(_apiOverride).resolve(path);
@@ -124,6 +129,7 @@ class ModelInfo {
       trainedOnEgyptian = j['trained_on_egyptian'] as bool? ?? false,
       textBranch = j['text_branch'] as bool? ?? false,
       device = j['device'] as String? ?? 'cpu',
+      downloadMb = (j['download_mb'] as num?)?.toInt(),
       maxSeconds = (j['max_seconds'] as num?)?.toInt() ?? 300,
       test = j['test'] == null ? null : TestScore.fromJson(j['test'] as Map<String, dynamic>);
 
@@ -133,11 +139,14 @@ class ModelInfo {
   final bool trainedOnEgyptian;
   final bool textBranch;
   final String device;
+
+  /// Size of the model the browser downloads before its first analysis; null when a server runs it.
+  final int? downloadMb;
   final int maxSeconds;
   final TestScore? test;
 
   String get shortName => test?.system.split(' ').first ?? 'Model';
-  String get deviceLabel => device.startsWith('cuda') ? 'GPU' : device.toUpperCase();
+  String get deviceLabel => device.startsWith('cuda') ? 'GPU' : (device == 'browser' ? 'Browser' : device.toUpperCase());
 }
 
 Map<String, double> _probs(Object? raw) =>
@@ -152,12 +161,19 @@ String _detail(http.Response r) {
 }
 
 Future<ModelInfo> fetchInfo() async {
+  if (browserModel) return ModelInfo.fromJson(jsonDecode(await localInfo()) as Map<String, dynamic>);
   final r = await http.get(apiUri('/info'));
   if (r.statusCode != 200) throw ApiException(_detail(r));
   return ModelInfo.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
 }
 
-Future<Analysis> analyse(AudioInput audio) async {
+/// [onProgress] is called only by the browser model, with the stage (download, start, analyse) and how far it is, 0 to 1.
+Future<Analysis> analyse(AudioInput audio, {void Function(String stage, double value)? onProgress}) async {
+  if (browserModel) {
+    final reply = jsonDecode(await localAnalyse(audio.bytes, onProgress ?? (_, _) {})) as Map<String, dynamic>;
+    if (reply['detail'] is String) throw ApiException(reply['detail'] as String, retryable: reply['retryable'] == true);
+    return Analysis.fromJson(reply);
+  }
   final request = http.MultipartRequest('POST', apiUri('/analyse'))
     ..files.add(http.MultipartFile.fromBytes('file', audio.bytes, filename: audio.name));
   final http.Response r;
