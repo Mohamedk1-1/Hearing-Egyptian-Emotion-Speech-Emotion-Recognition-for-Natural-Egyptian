@@ -37,6 +37,9 @@ class _HomePageState extends State<HomePage> {
   bool _showSegments = false;
   final _recordClock = Stopwatch();
   final _analyseClock = Stopwatch();
+
+  /// Where the browser model is (see [analyse]); null when a server runs the model.
+  (String, double)? _progress;
   late final Timer _ticker;
 
   @override
@@ -119,7 +122,8 @@ class _HomePageState extends State<HomePage> {
         ..reset()
         ..start();
       try {
-        call.result = await analyse(call.audio);
+        _progress = null;
+        call.result = await analyse(call.audio, onProgress: (stage, value) => _progress = (stage, value));
       } catch (e) {
         call.error = e is ApiException ? e : ApiException('Something went wrong while analysing this file.', retryable: true);
       }
@@ -364,7 +368,11 @@ class _HomePageState extends State<HomePage> {
         width: double.infinity,
         child: Column(
           children: [
-            const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(strokeWidth: 3.5)),
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: CircularProgressIndicator(strokeWidth: 3.5, value: call.running && (_progress?.$2 ?? 0) > 0 ? _progress!.$2 : null),
+            ),
             const SizedBox(height: 22),
             Text(
               call.running
@@ -380,6 +388,21 @@ class _HomePageState extends State<HomePage> {
                 textDirection: TextDirection.ltr,
                 style: const TextStyle(color: Palette.muted),
               ),
+              if (_progress case (final stage, final value)) ...[
+                const SizedBox(height: 6),
+                Text(
+                  switch (stage) {
+                    'download' => context.tr(
+                      'Downloading the model: ${percent(value)}. This happens once on this device.',
+                      'جارٍ تنزيل النموذج: ${percent(value)}. يحدث هذا مرة واحدة على هذا الجهاز.',
+                    ),
+                    'start' => context.tr('Starting the model…', 'جارٍ تشغيل النموذج…'),
+                    _ => context.tr('Listening: ${percent(value)}', 'جارٍ الاستماع: ${percent(value)}'),
+                  },
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Palette.muted),
+                ),
+              ],
             ],
           ],
         ),
@@ -638,11 +661,18 @@ class _HomePageState extends State<HomePage> {
             '${t.system}: متوسط الاستدعاء للفئات الخمس ${t.uar.toStringAsFixed(2)} على مجموعة الاختبار المصرية$interval، والتخمين العشوائي ${t.chance.toStringAsFixed(2)}.',
           );
     final caveat = context.tr(
-      'The test labels come from emotion2vec+, not from people, and the test set holds a single angry clip, so angry moments are often missed. Audio stays on this server and is not stored.',
-      'تسميات الاختبار مصدرها emotion2vec+ وليست من بشر، وتحتوي المجموعة على مقطع غضب واحد فقط، لذا كثيرًا ما تفوت النموذج لحظات الغضب. يبقى الصوت على هذا الخادم ولا يُخزَّن.',
+      'The test labels come from emotion2vec+, not from people, and the test set holds a single angry clip, so angry moments are often missed.',
+      'تسميات الاختبار مصدرها emotion2vec+ وليست من بشر، وتحتوي المجموعة على مقطع غضب واحد فقط، لذا كثيرًا ما تفوت النموذج لحظات الغضب.',
     );
+    final mb = _info?.downloadMb;
+    final privacy = browserModel
+        ? context.tr(
+            'The model runs in your browser, so audio never leaves this device.${mb == null ? '' : ' The first analysis downloads the model ($mb MB); a computer works better than a phone.'}',
+            'يعمل النموذج داخل متصفحك، فلا يغادر الصوت هذا الجهاز.${mb == null ? '' : ' ينزّل أول تحليل النموذج ($mb ميجابايت)، ويُفضَّل استخدام الكمبيوتر.'}',
+          )
+        : context.tr('Audio stays on this server and is not stored.', 'يبقى الصوت على هذا الخادم ولا يُخزَّن.');
     return Text(
-      '${context.tr('Research prototype', 'نموذج بحثي أولي')} · $score $caveat',
+      '${context.tr('Research prototype', 'نموذج بحثي أولي')} · $score $caveat $privacy',
       textAlign: TextAlign.center,
       style: const TextStyle(color: Palette.faint, fontSize: 12, height: 1.5),
     );
