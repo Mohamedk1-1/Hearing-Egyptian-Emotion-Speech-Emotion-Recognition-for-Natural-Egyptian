@@ -13,30 +13,54 @@ Future<AudioInput> _read(web.File file) async {
   return AudioInput(file.name, buffer.toDart.asUint8List(), file.type);
 }
 
-/// Opens the browser's file picker. Null when the user cancels.
-Future<AudioInput?> pickAudio() {
-  final done = Completer<AudioInput?>();
+/// The files of a FileList. Taken out at once: a drop's list is emptied when its event handler returns.
+List<web.File> _files(web.FileList? list) => [for (var i = 0; i < (list?.length ?? 0); i++) list!.item(i)!];
+
+Future<List<AudioInput>> _readAll(List<web.File> files) async => [for (final f in files) await _read(f)];
+
+/// Opens the browser's file picker. Empty when the user cancels.
+Future<List<AudioInput>> pickAudios() {
+  final done = Completer<List<AudioInput>>();
   final input = web.document.createElement('input') as web.HTMLInputElement
     ..type = 'file'
+    ..multiple = true
     ..accept = acceptedAudio;
   input.addEventListener(
     'change',
     ((web.Event _) async {
-      final file = input.files?.item(0);
-      if (!done.isCompleted) done.complete(file == null ? null : await _read(file));
+      final audios = await _readAll(_files(input.files));
+      if (!done.isCompleted) done.complete(audios);
     }).toJS,
   );
   input.addEventListener(
     'cancel',
     ((web.Event _) {
-      if (!done.isCompleted) done.complete(null);
+      if (!done.isCompleted) done.complete(const []);
     }).toJS,
   );
   input.click();
   return done.future;
 }
 
-/// Lets the user drop a file anywhere on the page.
+/// Saves [text] as a file in the browser's downloads.
+void downloadText(String filename, String text, {String mime = 'text/csv;charset=utf-8'}) {
+  final url = web.URL.createObjectURL(web.Blob([text.toJS].toJS, web.BlobPropertyBag(type: mime)));
+  (web.document.createElement('a') as web.HTMLAnchorElement)
+    ..href = url
+    ..download = filename
+    ..click();
+  web.URL.revokeObjectURL(url);
+}
+
+/// The interface language chosen last time.
+bool savedArabic() => web.window.localStorage.getItem('language') == 'ar';
+
+void saveArabic(bool arabic) {
+  web.window.localStorage.setItem('language', arabic ? 'ar' : 'en');
+  web.document.documentElement?.setAttribute('lang', arabic ? 'ar' : 'en');
+}
+
+/// Lets the user drop files anywhere on the page.
 class DropTarget {
   DropTarget({required this.onHover, required this.onDrop}) {
     _over = ((web.Event e) {
@@ -50,8 +74,8 @@ class DropTarget {
     _drop = ((web.Event e) async {
       e.preventDefault();
       onHover(false);
-      final file = (e as web.DragEvent).dataTransfer?.files.item(0);
-      if (file != null) onDrop(await _read(file));
+      final files = _files((e as web.DragEvent).dataTransfer?.files);
+      if (files.isNotEmpty) onDrop(await _readAll(files));
     }).toJS;
     web.document.addEventListener('dragover', _over);
     web.document.addEventListener('dragleave', _leave);
@@ -59,7 +83,7 @@ class DropTarget {
   }
 
   final void Function(bool) onHover;
-  final void Function(AudioInput) onDrop;
+  final void Function(List<AudioInput>) onDrop;
   late final JSFunction _over;
   late final JSFunction _leave;
   late final JSFunction _drop;

@@ -1,0 +1,88 @@
+# Publishes the demo to GitHub Pages. There is no server: the model runs in the visitor's browser.
+# Turn it on once in the repository settings: Pages > Build and deployment > Source > GitHub Actions.
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pages.yml
+      - frontend/**
+      - models/emotion_bundle/**
+      - backend/inference.py
+      - scripts/export_web_model.py
+      - requirements.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+  ORT_VERSION: 1.31.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # Exporting needs the 631 MB weights from Git LFS, which has a monthly quota, so the result is cached.
+      - id: model
+        uses: actions/cache@v6
+        with:
+          path: web-model
+          key: web-model-${{ hashFiles('models/emotion_bundle/**', 'backend/inference.py', 'scripts/export_web_model.py', 'requirements.txt') }}
+
+      - if: steps.model.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Export the model for the browser
+        if: steps.model.outputs.cache-hit != 'true'
+        run: |
+          git lfs pull --include models/emotion_bundle/model.pt
+          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          grep -vE '^(gradio|matplotlib|pytest|httpx|fastapi|uvicorn|python-multipart)==' requirements.txt > /tmp/requirements.txt
+          pip install -r /tmp/requirements.txt onnx==1.21.0 onnxruntime==1.23.1
+          python scripts/export_web_model.py --out web-model
+
+      - name: Build the web app
+        working-directory: frontend
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git /tmp/flutter
+          export PATH=/tmp/flutter/bin:$PATH FLUTTER_SUPPRESS_ANALYTICS=true
+          flutter pub get
+          flutter test
+          flutter build web --release --no-web-resources-cdn --dart-define=BACKEND=browser --base-href "/${GITHUB_REPOSITORY#*/}/"
+
+      - name: Add the model and onnxruntime-web
+        run: |
+          cp -r web-model frontend/build/web/model
+          npm pack "onnxruntime-web@$ORT_VERSION" --pack-destination /tmp
+          tar -xzf "/tmp/onnxruntime-web-$ORT_VERSION.tgz" -C /tmp
+          mkdir frontend/build/web/browser_model/ort
+          cp /tmp/package/dist/ort.wasm.min.mjs /tmp/package/dist/ort-wasm-simd-threaded.mjs /tmp/package/dist/ort-wasm-simd-threaded.wasm frontend/build/web/browser_model/ort/
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: frontend/build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

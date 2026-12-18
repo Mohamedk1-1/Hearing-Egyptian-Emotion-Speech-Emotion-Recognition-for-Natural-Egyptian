@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../strings.dart';
 import '../theme.dart';
 
 /// Lays children out in equal columns, or stacked on narrow screens.
@@ -17,6 +18,7 @@ class Columns extends StatelessWidget {
       builder: (context, box) {
         if (box.maxWidth < minWidth * children.length + gap * (children.length - 1)) {
           return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < children.length; i++) ...[if (i > 0) SizedBox(height: gap), children[i]],
             ],
@@ -120,7 +122,7 @@ class MixBar extends StatelessWidget {
                   Expanded(
                     flex: (p.value * 1000).round().clamp(1, 1000),
                     child: Tooltip(
-                      message: '${Emotion.of(p.key).name} ${percent(p.value)}',
+                      message: '${context.emotionName(p.key)} ${percent(p.value)}',
                       child: Container(color: Emotion.of(p.key).color),
                     ),
                   ),
@@ -132,7 +134,7 @@ class MixBar extends StatelessWidget {
         Wrap(
           spacing: 14,
           runSpacing: 6,
-          children: [for (final p in parts) _Dot(color: Emotion.of(p.key).color, text: '${Emotion.of(p.key).name} ${percent(p.value)}')],
+          children: [for (final p in parts) _Dot(color: Emotion.of(p.key).color, text: '${context.emotionName(p.key)} ${percent(p.value)}')],
         ),
       ],
     );
@@ -170,7 +172,7 @@ class Legend extends StatelessWidget {
     return Wrap(
       spacing: 14,
       runSpacing: 6,
-      children: [for (final l in labels) _Dot(color: Emotion.of(l).color, text: Emotion.of(l).name)],
+      children: [for (final l in labels) _Dot(color: Emotion.of(l).color, text: context.emotionName(l))],
     );
   }
 }
@@ -193,7 +195,7 @@ class ProbabilityBars extends StatelessWidget {
               children: [
                 Icon(Emotion.of(r.key).icon, size: 18, color: Emotion.of(r.key).color),
                 const SizedBox(width: 10),
-                SizedBox(width: 92, child: Text(Emotion.of(r.key).name, style: const TextStyle(fontSize: 13))),
+                SizedBox(width: 92, child: Text(context.emotionName(r.key), style: const TextStyle(fontSize: 13))),
                 Expanded(
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: r.value),
@@ -214,7 +216,7 @@ class ProbabilityBars extends StatelessWidget {
                   width: 52,
                   child: Text(
                     percent(r.value),
-                    textAlign: TextAlign.right,
+                    textAlign: TextAlign.end,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -226,7 +228,7 @@ class ProbabilityBars extends StatelessWidget {
   }
 }
 
-/// The flagged (angry) moments with a play button each.
+/// The emotional moments with a play button each: the flagged (angry) ones first, then the others.
 class MomentsList extends StatelessWidget {
   const MomentsList({super.key, required this.analysis, required this.onPlay});
 
@@ -235,51 +237,71 @@ class MomentsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final e = Emotion.of(analysis.flagLabel);
-    if (analysis.moments.isEmpty) {
-      return Row(
-        children: [
-          const Icon(Icons.check_circle_rounded, color: Palette.ok),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text('No ${e.name.toLowerCase()} moment found in this recording.', style: const TextStyle(color: Palette.muted)),
-          ),
-        ],
-      );
-    }
+    final name = context.emotionName(analysis.flagLabel);
     return Column(
       children: [
-        for (final m in analysis.moments)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Palette.danger.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Palette.danger.withValues(alpha: 0.35)),
-            ),
+        if (analysis.moments.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
             child: Row(
               children: [
-                Icon(e.icon, color: e.color, size: 20),
+                const Icon(Icons.hearing_rounded, color: Palette.muted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '${clock(m.start)} – ${clock(m.end)}',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
+                    context.tr(
+                      'No ${name.toLowerCase()} moment was flagged. The model can miss them, so this does not rule one out.',
+                      'لم يتم رصد لحظة انفعال ($name). قد يفوّت النموذج بعضها، لذا لا يعني ذلك عدم وجودها.',
+                    ),
+                    style: const TextStyle(color: Palette.muted),
                   ),
-                ),
-                Text('peak ${percent(m.peak)}', style: const TextStyle(color: Palette.muted, fontSize: 13)),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'Play this moment',
-                  onPressed: () => onPlay(m.start),
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  color: Palette.text,
                 ),
               ],
             ),
           ),
+        for (final m in analysis.moments) _row(context, analysis.flagLabel, m.start, m.end, m.peak),
+        for (final h in analysis.highlights) _row(context, h.emotion, h.start, h.end, h.peak),
       ],
+    );
+  }
+
+  Widget _row(BuildContext context, String label, double start, double end, double peak) {
+    final e = Emotion.of(label);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: e.color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: e.color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(e.icon, color: e.color, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${clock(start)} – ${clock(end)}',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
+                ),
+                Text(context.emotionName(label), style: TextStyle(color: e.color, fontSize: 12, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          Text(context.tr('peak ${percent(peak)}', 'الذروة ${percent(peak)}'), style: const TextStyle(color: Palette.muted, fontSize: 13)),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: context.tr('Play this moment', 'تشغيل هذه اللحظة'),
+            onPressed: () => onPlay(start),
+            icon: const Icon(Icons.play_arrow_rounded),
+            color: Palette.text,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -294,63 +316,74 @@ class SegmentsTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const head = TextStyle(color: Palette.muted, fontSize: 12, fontWeight: FontWeight.w600);
-    return Column(
-      children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            children: [
-              SizedBox(width: 120, child: Text('TIME', style: head)),
-              SizedBox(width: 150, child: Text('EMOTION', style: head)),
-              Expanded(child: Text('CONFIDENCE', style: head)),
-              SizedBox(width: 40),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-        for (final s in analysis.timeline)
-          InkWell(
-            onTap: () => onPlay(s.start),
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+    return LayoutBuilder(
+      builder: (context, box) {
+        // A phone has no room for the confidence bar, only its number.
+        final narrow = box.maxWidth < 480;
+        final timeWidth = narrow ? 84.0 : 120.0;
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 120,
-                    child: Text(
-                      '${clock(s.start)} – ${clock(s.end)}',
-                      style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()]),
-                    ),
-                  ),
-                  SizedBox(width: 150, child: EmotionChip(label: s.emotion)),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: s.confidence,
-                              minHeight: 6,
-                              backgroundColor: Palette.surfaceHigh,
-                              valueColor: AlwaysStoppedAnimation(Emotion.of(s.emotion).color),
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 48,
-                          child: Text(percent(s.confidence), textAlign: TextAlign.right, style: const TextStyle(fontSize: 13)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 40, child: Icon(Icons.play_arrow_rounded, size: 18, color: Palette.faint)),
+                  SizedBox(width: timeWidth, child: Text(context.tr('TIME', 'الوقت'), style: head)),
+                  Expanded(flex: 2, child: Text(context.tr('EMOTION', 'الانفعال'), style: head)),
+                  Expanded(flex: narrow ? 1 : 3, child: Text(context.tr('CONFIDENCE', 'الثقة'), style: head)),
+                  if (!narrow) const SizedBox(width: 40),
                 ],
               ),
             ),
-          ),
-      ],
+            const Divider(height: 1),
+            for (final s in analysis.timeline)
+              InkWell(
+                onTap: () => onPlay(s.start),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: timeWidth,
+                        child: Text(
+                          '${clock(s.start)} – ${clock(s.end)}',
+                          textDirection: TextDirection.ltr,
+                          textAlign: context.arabic ? TextAlign.right : TextAlign.left,
+                          style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()]),
+                        ),
+                      ),
+                      Expanded(flex: 2, child: EmotionChip(label: s.emotion)),
+                      Expanded(
+                        flex: narrow ? 1 : 3,
+                        child: Row(
+                          children: [
+                            if (!narrow)
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: LinearProgressIndicator(
+                                    value: s.confidence,
+                                    minHeight: 6,
+                                    backgroundColor: Palette.surfaceHigh,
+                                    valueColor: AlwaysStoppedAnimation(Emotion.of(s.emotion).color),
+                                  ),
+                                ),
+                              ),
+                            SizedBox(
+                              width: 48,
+                              child: Text(percent(s.confidence), textAlign: TextAlign.end, style: const TextStyle(fontSize: 13)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!narrow) const SizedBox(width: 40, child: Icon(Icons.play_arrow_rounded, size: 18, color: Palette.faint)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -363,7 +396,7 @@ class EmotionChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = Emotion.of(label);
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(color: e.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
@@ -372,9 +405,12 @@ class EmotionChip extends StatelessWidget {
           children: [
             Icon(e.icon, size: 14, color: e.color),
             const SizedBox(width: 6),
-            Text(
-              e.name,
-              style: TextStyle(color: e.color, fontSize: 12, fontWeight: FontWeight.w600),
+            Flexible(
+              child: Text(
+                context.emotionName(label),
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: e.color, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
             ),
           ],
         ),
@@ -411,13 +447,16 @@ class DropZone extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            dragging ? 'Drop to analyse' : 'Drop a call recording here',
+            dragging ? context.tr('Drop to analyse', 'أفلت للتحليل') : context.tr('Drop call recordings here', 'أفلت تسجيلات المكالمات هنا'),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Text(
-            'We score every second of Egyptian Arabic speech and flag the angry moments.',
+            context.tr(
+              'We score every second of Egyptian Arabic speech and highlight the emotional moments, angry ones first.',
+              'نحلل كل ثانية من الكلام بالعامية المصرية ونبرز اللحظات الانفعالية، ولحظات الغضب أولًا.',
+            ),
             textAlign: TextAlign.center,
             style: const TextStyle(color: Palette.muted, fontSize: 14),
           ),
@@ -427,13 +466,16 @@ class DropZone extends StatelessWidget {
             spacing: 12,
             runSpacing: 12,
             children: [
-              FilledButton.icon(onPressed: onPick, icon: const Icon(Icons.upload_file_rounded), label: const Text('Choose a file')),
-              OutlinedButton.icon(onPressed: onRecord, icon: const Icon(Icons.mic_rounded), label: const Text('Record with microphone')),
+              FilledButton.icon(onPressed: onPick, icon: const Icon(Icons.upload_file_rounded), label: Text(context.tr('Choose files', 'اختر ملفات'))),
+              OutlinedButton.icon(onPressed: onRecord, icon: const Icon(Icons.mic_rounded), label: Text(context.tr('Record with microphone', 'سجّل بالميكروفون'))),
             ],
           ),
           const SizedBox(height: 18),
           Text(
-            'wav, mp3, m4a, ogg or webm · up to ${maxSeconds ~/ 60} minutes',
+            context.tr(
+              'wav, mp3, m4a, ogg or webm · up to ${maxSeconds ~/ 60} minutes each',
+              'wav أو mp3 أو m4a أو ogg أو webm · حتى ${maxSeconds ~/ 60} دقائق لكل ملف',
+            ),
             style: const TextStyle(color: Palette.faint, fontSize: 12),
           ),
         ],

@@ -14,23 +14,24 @@ class UnreadableAudio(ValueError):
     """The file is not audio, or is in a format that cannot be decoded here."""
 
 
-def read_audio(path, sr=16000):
-    """Mono float32 audio at `sr`.
+def read_audio(path, sr=16000, max_sec=None):
+    """Mono float32 audio at `sr`. Reads at most `max_sec` seconds when it is given.
 
     libsndfile (through librosa) reads wav, flac, ogg, opus and mp3. librosa 1.0 dropped its
     audioread fallback, so m4a, aac, mp4 and webm (what browsers record from the microphone)
     are decoded with ffmpeg instead. Raises UnreadableAudio when the file is not audio.
     """
     try:
-        y, _ = librosa.load(path, sr=sr)
+        y, _ = librosa.load(path, sr=sr, duration=max_sec)
         return y
     except Exception as e:
         first = e
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise UnreadableAudio("This audio format needs ffmpeg, which is not installed. Use wav, mp3, ogg or flac.") from first
+    cut = ["-t", str(max_sec)] if max_sec else []
     out = subprocess.run(
-        [ffmpeg, "-nostdin", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+        [ffmpeg, "-nostdin", "-v", "error", "-i", path, *cut, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
         capture_output=True,
         timeout=120,
     )
@@ -103,8 +104,15 @@ class EmotionModel:
         y = y[: self.window]
         return np.pad(y, (0, self.window - len(y))).astype(np.float32), max(len(y), 1600)
 
-    def load_audio(self, path):
-        return read_audio(path, self.sr)
+    def load_audio(self, path, max_sec=None):
+        """Read a recording; ValueError when it is longer than `max_sec`.
+
+        Decoding stops one second past the limit, so a small file holding hours of audio cannot fill the memory.
+        """
+        y = read_audio(path, self.sr, max_sec + 1 if max_sec else None)
+        if max_sec and len(y) > max_sec * self.sr:
+            raise ValueError(f"The recording is too long; the limit is {max_sec} s.")
+        return y
 
     def probs(self, pieces, batch=16):
         """Arousal and category probabilities for (wave, length) pieces.
@@ -165,8 +173,8 @@ class EmotionModel:
             starts.append(len(y) - self.window)
         return [self.fix(y[s : s + self.window]) for s in starts]
 
-    def predict_clip(self, path, y=None):
-        y = self.load_audio(path) if y is None else y
+    def predict_clip(self, path, y=None, max_sec=None):
+        y = self.load_audio(path, max_sec) if y is None else y
         pa, pc = self.probs(self.windows(y))
         pa, pc = pa.mean(0, keepdims=True), pc.mean(0, keepdims=True)
         text = ""
@@ -186,8 +194,8 @@ class EmotionModel:
             "seconds_scored": round(len(y) / self.sr, 2),
         }
 
-    def timeline(self, path, win=2, hop=1, y=None):
-        y = self.load_audio(path) if y is None else y
+    def timeline(self, path, win=2, hop=1, y=None, max_sec=None):
+        y = self.load_audio(path, max_sec) if y is None else y
         starts = list(range(0, max(1, len(y) - win * self.sr + 1), hop * self.sr))
         chunks = [self.fix(y[s : s + win * self.sr]) for s in starts]
         pa, pc = self.probs(chunks)
@@ -202,8 +210,8 @@ class EmotionModel:
             }
             for s, row in zip(starts, p)
         ]
-        # The proposal's demo highlights angry segments. An arousal-only model has no angry class,
-        # so it flags high arousal instead.
+        # Angry windows are the alert. An arousal-only model has no angry class, so it flags
+        # high arousal instead. The other emotions are highlighted by merge_highlights.
         target = "angry" if "angry" in self.labels else "high"
         for r in rows:
             r["flag"] = r["emotion"] == target
@@ -211,10 +219,8 @@ class EmotionModel:
 
     def analyse(self, path, max_sec=None):
         """Whole-clip result, 2 s timeline and flagged moments, reading the audio once."""
-        y = self.load_audio(path)
+        y = self.load_audio(path, max_sec)
         duration = len(y) / self.sr
-        if max_sec and duration > max_sec:
-            raise ValueError(f"The recording is {duration:.0f} s long; the limit is {max_sec} s.")
         if duration < 0.1:
             raise ValueError("The recording is empty or too short to score.")
         rows = self.timeline(path, y=y)
@@ -226,6 +232,7 @@ class EmotionModel:
             "timeline": rows,
             "flag_label": "angry" if "angry" in self.labels else "high",
             "moments": merge_moments(rows),
+            "highlights": merge_highlights(rows),
         }
 
     def info(self):
@@ -255,6 +262,27 @@ def merge_moments(rows):
         else:
             moments.append({"start": r["start"], "end": r["end"], "peak": r["confidence"]})
     return moments
+
+
+# Below this confidence a window is too unsure to point the supervisor at. A fixed choice, not tuned.
+HIGHLIGHT_FROM = 0.5
+
+
+def merge_highlights(rows, threshold=HIGHLIGHT_FROM):
+    """The other emotional stretches (not neutral, not flagged): [{start, end, peak, emotion}]."""
+    found = []
+    for r in rows:
+        if r.get("flag") or r["emotion"] == "neutral" or r["confidence"] < threshold:
+            continue
+        last = found[-1] if found else None
+        if last and r["emotion"] == last["emotion"] and r["start"] <= last["end"]:
+            last["end"] = max(last["end"], r["end"])
+            last["peak"] = max(last["peak"], r["confidence"])
+            continue
+        if last:
+            last["end"] = min(last["end"], r["start"])  # neighbouring windows overlap; emotions should not
+        found.append({"start": r["start"], "end": r["end"], "peak": r["confidence"], "emotion": r["emotion"]})
+    return found
 
 
 def egyptian_test_score(bundle):
