@@ -213,3 +213,24 @@ def test_label_studio_round_trip(tmp_path):
     run("finalize", "--out", str(out))
     e = pd.read_csv(out / "egyptian.csv")
     assert (e[e.split.isin(["dev", "test"])].label == "angry").all()
+
+
+def test_release_holds_labels_and_lock_without_names(tmp_path):
+    raw = three_speakers(tmp_path)
+    out, to = tmp_path / "out", tmp_path / "release"
+    run("clips", "--raw", str(raw), "--out", str(out))
+    sheet = pd.read_csv(out / "annotation_sheet.csv", dtype=str, keep_default_na=False)
+    for c in ["label_1", "label_2", "label_3"]:
+        sheet[c] = "happy"
+    sheet.to_csv(out / "annotation_sheet.csv", index=False)
+    run("finalize", "--out", str(out))
+    run("lock", "--out", str(out))
+    run("release", "--out", str(out), "--to", str(to))
+    e = pd.read_csv(out / "egyptian.csv", dtype={"real_speaker": str})
+    released = pd.read_csv(to / "labels.csv")
+    assert len(released) == len(e) and released.speaker.nunique() == e.real_speaker.nunique()
+    text = (to / "labels.csv").read_text() + (to / "test_lock.json").read_text()
+    assert not any(name in text for name in e.real_speaker.unique()) and "clips/" not in text
+    lock = __import__("json").load(open(to / "test_lock.json"))
+    assert len(lock["entries"]) == (e.split == "test").sum()
+

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from evaluation.metrics import uar
-from evaluation.protocol import FUSION_WEIGHTS, loco_folds, loso_weight, paired_bootstrap
+from evaluation.protocol import FUSION_WEIGHTS, loco_folds, loso_weight, paired_bootstrap, success_rule
 
 
 def test_fusion_grid_is_eleven_values_from_0_to_1():
@@ -11,6 +11,13 @@ def test_fusion_grid_is_eleven_values_from_0_to_1():
 
 def speakers(n_speakers=8, per=10):
     return np.repeat(np.arange(n_speakers), per)
+
+
+def test_success_needs_five_points_and_intervals_that_do_not_overlap():
+    assert success_rule(0.60, (0.55, 0.65), 0.50, (0.45, 0.54))[2]
+    assert not success_rule(0.54, (0.53, 0.55), 0.50, (0.49, 0.51))[2]  # only 4 points
+    assert not success_rule(0.60, (0.50, 0.70), 0.50, (0.40, 0.55))[2]  # intervals overlap
+    assert not success_rule(0.40, (0.35, 0.45), 1.00, (1.00, 1.00))[2]  # worse than the baseline
 
 
 def test_paired_bootstrap_detects_a_clear_gain():

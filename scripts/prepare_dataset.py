@@ -635,6 +635,52 @@ def run_lock(args):
     print("Upload it with egyptian.csv; the notebooks refuse a test set that does not match it.")
 
 
+# ---------------------------------------------------------------- release
+
+def run_release(args):
+    """What can be published: labels, links, timestamps and the test lock. No audio, names or file names."""
+    out, to = args.out, args.to
+    path = os.path.join(out, "egyptian.csv")
+    if not os.path.exists(path):
+        sys.exit(f"{path} not found, run finalize first")
+    table = pd.read_csv(path, dtype={"speaker": str, "real_speaker": str})
+    who = table.real_speaker.fillna(table.speaker).astype(str)
+    alias = {name: f"S{i:02d}" for i, name in enumerate(sorted(who.unique()), 1)}
+    hashes = {str(p): sha256(os.path.join(out, str(p))) for p in table.path}
+    release = pd.DataFrame({"sha256": [hashes[str(p)] for p in table.path], "split": table.split, "label": table.label,
+                            "speaker": who.map(alias), "gender": table.gender, "channel": table.channel,
+                            "source": table.source, "seconds": table.seconds})
+    if args.links:
+        links = pd.read_csv(args.links, dtype=str).set_index("path")
+        missing = {"link", "start", "end"} - set(links.columns)
+        if missing:
+            sys.exit(f"{args.links} is missing columns: {sorted(missing)}")
+        for col in ["link", "start", "end"]:
+            release[col] = table.path.map(links[col]).values
+
+    summary = os.path.join(out, "summary.json")
+    kappa = json.load(open(summary)).get("fleiss_kappa") if os.path.exists(summary) else None
+    if kappa is None:
+        print("  ! no agreement score in summary.json: check that people, not a model, gave these labels")
+
+    os.makedirs(to, exist_ok=True)
+    release.sort_values(["split", "speaker", "sha256"]).to_csv(os.path.join(to, "labels.csv"), index=False)
+    lock_path = os.path.join(out, LOCK_FILE)
+    if os.path.exists(lock_path):
+        ok, why = check_lock(out)
+        if not ok:
+            sys.exit(f"not releasing: the test set no longer matches the lock ({why})")
+        lock = json.load(open(lock_path, encoding="utf-8"))
+        public = {k: lock[k] for k in ["locked_at", "clips", "speakers", "labels"]}
+        public["entries"] = sorted(({"sha256": e["sha256"], "label": e["label"],
+                                     "speaker": alias[str(who[table.path == e["path"]].iloc[0])]} for e in lock["entries"]),
+                                   key=lambda e: e["sha256"])
+        json.dump(public, open(os.path.join(to, LOCK_FILE), "w", encoding="utf-8"), indent=1)
+    else:
+        print("  ! the test set is not locked, so there is no lock file to release")
+    print(f"wrote {len(release)} labels to {to}. Read them, then commit that folder.")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -671,8 +717,12 @@ def main(argv=None):
     k.add_argument("--out", default="data/egyptian")
     k.add_argument("--check", action="store_true", help="only verify egyptian.csv and the clips against the lock")
     k.add_argument("--force", action="store_true", help="overwrite an existing lock (only with the whole team's agreement)")
+    r = sub.add_parser("release", help="write the publishable labels and test lock (no audio or names)")
+    r.add_argument("--out", default="data/egyptian")
+    r.add_argument("--to", default="release", help="folder to write (commit it)")
+    r.add_argument("--links", help="CSV with columns path,link,start,end for clips cut from online videos")
     args = p.parse_args(argv)
-    {"clips": run_clips, "finalize": run_finalize, "lock": run_lock, "import-ls": run_import_ls}[args.cmd](args)
+    {"release": run_release, "clips": run_clips, "finalize": run_finalize, "lock": run_lock, "import-ls": run_import_ls}[args.cmd](args)
 
 
 if __name__ == "__main__":

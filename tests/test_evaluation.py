@@ -53,7 +53,7 @@ def test_evaluation_end_to_end(fake_bundle, fake_test_data, tmp_path, capsys):
     text = capsys.readouterr().out
     for part in ["1. Metrics on the test data", "2. Training curves", "3. Error analysis", "egyptian / five", "baved / arousal", "anad / category",
                  "By subset", "telephone = telephone", "telephone = not telephone", "origin = youtube", "of whole recordings / speakers",
-                 "Success test: paired bootstrap against B2", "UAR gain over B2", "4 speakers", "Egyptian test set lock: unknown"]:
+                 "Success test: at least +0.05 UAR over B2", "UAR gain over B2", "4 speakers", "Egyptian test set lock: unknown"]:
         assert part in text
     for f in ["metrics.csv", "predictions.csv", "training_curves.png", "confusion_egyptian_five.png", "subsets.csv", "success_test.csv"]:
         assert (out / f).exists()
@@ -86,7 +86,7 @@ def test_timeline_flags_angry_windows(fake_bundle, tmp_path):
     assert all(r["flag"] == (r["emotion"] == "angry") for r in rows)
 
 
-def test_success_test_is_paired_over_speakers():
+def test_success_test_needs_a_gain_and_separate_intervals():
     from evaluation.__main__ import success_test
 
     config = {"five": ["neutral", "low", "angry", "happy", "surprised"], "arousal": ["low", "neutral", "high"], "category": ["angry", "happy", "surprised"]}
@@ -95,9 +95,9 @@ def test_success_test_is_paired_over_speakers():
                           "b2": [config["five"][(i + 1) % 5] if i % 4 else l for i, l in enumerate(labels)],
                           "speaker": [f"s{i % 6}" for i in range(len(labels))]})
     t = success_test(preds, config, 200).iloc[0]
-    assert t["resampled"] == "6 speakers" and t["UAR gain over B2"] > 0.5 and t["success (CI excludes 0)"]
+    assert t["resampled"] == "6 speakers" and t["UAR gain over B2"] > 0.5 and t["intervals apart"] and t["success"]
     same = success_test(preds.assign(b2=preds.pred), config, 200).iloc[0]
-    assert same["UAR gain over B2"] == 0 and not same["success (CI excludes 0)"]
+    assert same["UAR gain over B2"] == 0 and not same["success"]
 
 
 def test_build_test_data_uses_the_locked_test_split(tmp_path):
